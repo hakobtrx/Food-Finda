@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- JDK 17 or newer (the project uses Java records and targets release 17).
+- JDK 21 or newer (the project targets release 21).
 - PowerShell on Windows to use `run.ps1`.
 - Maven 3.6 or newer to use Maven commands. The PowerShell launcher can run without Maven.
 - Swing is included with the JDK; no separate Swing dependency is needed.

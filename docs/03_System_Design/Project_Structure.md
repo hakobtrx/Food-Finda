@@ -3,7 +3,7 @@
 ```text
 Food-Finda/
 ├── docs/                         # Project and implementation documentation
-├── pom.xml                       # Maven build configuration (Java 17)
+├── pom.xml                       # Maven build configuration (Java 21)
 ├── run.ps1                       # Compile and run without Maven
 ├── README.md
 └── src/

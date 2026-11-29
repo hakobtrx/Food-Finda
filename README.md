@@ -4,7 +4,7 @@ Food-Finda is a Java console simulator for a small food delivery operation. Plac
 
 ## Requirements
 
-- Java Development Kit (JDK) 17 or newer
+- Java Development Kit (JDK) 21 or newer
 - PowerShell to use the included launcher
 - Maven 3.6 or newer if using Maven commands
 
