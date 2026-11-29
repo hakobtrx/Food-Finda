@@ -18,9 +18,8 @@ if (Get-Command mvn -ErrorAction SilentlyContinue) {
     }
 }
 
+# Maven may already have downloaded FlatLaf. Reuse it when available.
 New-Item -ItemType Directory -Force -Path $outputDirectory, $dependencyDirectory | Out-Null
-
-# Reuse the jar Maven may already have downloaded; otherwise download it from Maven Central.
 $mavenCachedJar = Join-Path $env:USERPROFILE ".m2/repository/com/formdev/flatlaf/$flatLafVersion/flatlaf-$flatLafVersion.jar"
 if (-not (Test-Path $flatLafJar) -and (Test-Path $mavenCachedJar)) {
     Copy-Item -LiteralPath $mavenCachedJar -Destination $flatLafJar
