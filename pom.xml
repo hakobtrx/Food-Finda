@@ -9,7 +9,16 @@
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <flatlaf.version>3.8</flatlaf.version>
     </properties>
+    <dependencies>
+        <!-- Swing is included with the JDK; FlatLaf provides the modern Swing look and feel. -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>${flatlaf.version}</version>
+        </dependency>
+    </dependencies>
     <build>
         <plugins>
             <plugin>
