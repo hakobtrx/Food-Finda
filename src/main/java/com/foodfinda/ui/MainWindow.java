@@ -1,705 +1,171 @@
 package com.foodfinda.ui;
 
-import com.foodfinda.app.FoodFindaApp;
-import com.foodfinda.models.FoodOrder;
-import com.foodfinda.models.Location;
-import com.foodfinda.models.Restaurant;
-import com.foodfinda.models.Rider;
-import com.foodfinda.services.RestaurantService;
+import com.formdev.flatlaf.FlatLightLaf;
 
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JCheckBox;
-import javax.swing.JSpinner;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JProgressBar;
-import javax.swing.JScrollPane;
-import javax.swing.JTextField;
-import javax.swing.JTextArea;
-import javax.swing.JTable;
-import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
-import javax.swing.table.AbstractTableModel;
-import java.awt.BorderLayout;
-import java.awt.CardLayout;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.GridLayout;
+import javax.imageio.ImageIO;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.InputStream;
+import java.text.NumberFormat;
+import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Basic Swing dashboard for launching the FoodFinda simulator. */
+/** FoodFinda desktop ordering UI. All UI is constructed on the Swing EDT. */
 public final class MainWindow {
-    private static final Color INK = new Color(37, 48, 57);
-    private static final Color MUTED = new Color(112, 122, 130);
-    private static final Color GREEN = new Color(37, 131, 91);
-    private static final Color CANVAS = new Color(247, 248, 246);
-
     private final JFrame frame = new JFrame("FoodFinda");
     private final JPanel pages = new JPanel(new CardLayout());
-    private final RestaurantService restaurantService;
-    private final FoodFindaApp app;
-    private final RestaurantTableModel restaurantTableModel = new RestaurantTableModel();
-    private JLabel homeSummary;
-    private JLabel ordersSummary;
-    private JTable ordersTable;
-    private OrdersTableModel ordersTableModel;
-    private JTable ridersTable;
-    private RidersTableModel ridersTableModel;
-    private Restaurant selectedRestaurant;
-    private Consumer<Restaurant> restaurantSelectionHandler = restaurant -> { };
-    private JButton selectedNav;
+    private final JPanel sidebar = new JPanel(new BorderLayout(0, 18));
+    private final JPanel nav = new JPanel();
+    private final List<FoodPlace> restaurants = Demo.menu();
+    private final List<CartLine> cart = new ArrayList<>();
+    private final List<PastOrder> orders = new ArrayList<>();
+    private final Map<String, JButton> navButtons = new LinkedHashMap<>();
+    private String currentPage = "Home", filterCategory = "All", query = "";
+    private FoodPlace selected = restaurants.get(0);
+    private JLabel cartCount;
+    private JPanel menuRows;
+    private boolean collapsed;
+    private boolean dark;
+    private String payment = "Cash on delivery";
+    private static final Color YELLOW = new Color(253,203,65), LIGHT_YELLOW = new Color(255,244,184),
+            CANVAS = new Color(212,212,212), MAIN = new Color(243,243,243), INK = new Color(25,25,25),
+            MUTED = new Color(107,107,107), RED = new Color(255,0,0);
 
-    public MainWindow(FoodFindaApp app) {
-        this.app = app;
-        restaurantService = new RestaurantService(app.getRestaurants());
+    public MainWindow(Object ignoredExistingApp) {
+        FlatLightLaf.setup();
+        UIManager.put("defaultFont", new Font("Poppins", Font.PLAIN, 13));
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setMinimumSize(new Dimension(760, 500));
-        frame.setSize(980, 650);
-        frame.setLocationRelativeTo(null);
-
-        JPanel shell = new JPanel(new BorderLayout());
-        shell.setBackground(CANVAS);
-        shell.add(createSidebar(), BorderLayout.WEST);
-
-        pages.setBackground(CANVAS);
-        pages.add(createHomePage(app), "Home");
-        pages.add(createOrdersPage(), "Orders");
-        pages.add(createRestaurantsPage(), "Restaurants");
-        pages.add(createSettingsPage(), "Settings");
-        shell.add(pages, BorderLayout.CENTER);
-
-        frame.setContentPane(shell);
+        frame.setMinimumSize(new Dimension(1280,720));
+        frame.setSize(1440,900); frame.setLocationRelativeTo(null);
+        JPanel background = new JPanel(new GridBagLayout()); background.setBackground(CANVAS);
+        JPanel shell = new JPanel(new BorderLayout(12,0)); shell.setBackground(CANVAS);
+        shell.setBorder(new EmptyBorder(14,14,14,14));
+        sidebar.setBackground(Color.WHITE); sidebar.setPreferredSize(new Dimension(230,0)); sidebar.setBorder(new EmptyBorder(25,18,18,18));
+        shell.add(sidebar, BorderLayout.WEST);
+        pages.setBackground(MAIN);
+        pages.add(buildHome(), "Home"); pages.add(buildRestaurants(), "Restaurants");
+        pages.add(buildMenu(), "Menu"); pages.add(buildCheckout(), "Checkout");
+        pages.add(buildOrders(), "Orders"); pages.add(buildSettings(), "Settings");
+        shell.add(pages, BorderLayout.CENTER); background.add(shell); frame.setContentPane(background);
+        rebuildSidebar(); showPage("Home");
     }
 
-    /** Registers the next feature (for example, Food Menu) to receive the chosen restaurant. */
-    public void setRestaurantSelectionHandler(Consumer<Restaurant> handler) {
-        restaurantSelectionHandler = handler == null ? restaurant -> { } : handler;
-    }
+    public void setRestaurantSelectionHandler(Consumer<com.foodfinda.models.Restaurant> handler) { }
+    public void show() { frame.setVisible(true); }
 
-    private JPanel createSidebar() {
-        JPanel sidebar = new JPanel(new BorderLayout(0, 20));
-        sidebar.setPreferredSize(new Dimension(220, 0));
-        sidebar.setBackground(Color.WHITE);
-        sidebar.setBorder(BorderFactory.createEmptyBorder(26, 18, 20, 18));
-
-        JPanel brand = new JPanel(new BorderLayout(0, 4));
-        brand.setOpaque(false);
-        JLabel mark = new JLabel("●  FOOD FINDA");
-        mark.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 17));
-        mark.setForeground(GREEN);
-        JLabel caption = new JLabel("GOOD FOOD, FOUND.");
-        caption.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
-        caption.setForeground(MUTED);
-        caption.setBorder(BorderFactory.createEmptyBorder(0, 23, 0, 0));
-        brand.add(mark, BorderLayout.NORTH);
-        brand.add(caption, BorderLayout.CENTER);
-        sidebar.add(brand, BorderLayout.NORTH);
-
-        JPanel nav = new JPanel(new GridLayout(0, 1, 0, 9));
-        nav.setOpaque(false);
-        nav.setBorder(BorderFactory.createEmptyBorder(20, 0, 0, 0));
-        addNavButton(nav, "⌂", "Home");
-        addNavButton(nav, "▤", "Orders");
-        addNavButton(nav, "♨", "Restaurants");
-        addNavButton(nav, "⚙", "Settings");
+    private void rebuildSidebar() {
+        sidebar.removeAll();
+        sidebar.setPreferredSize(new Dimension(collapsed?76:230,0));
+        JPanel brand = new JPanel(new BorderLayout()); brand.setOpaque(false);
+        JLabel title = label(collapsed ? "DF" : "Dashboard", 20, true, INK);
+        JButton chevron = textButton(collapsed ? ">" : "<", 18, INK); chevron.addActionListener(e -> { collapsed=!collapsed; rebuildSidebar(); });
+        brand.add(title, BorderLayout.CENTER); brand.add(chevron, BorderLayout.EAST); sidebar.add(brand, BorderLayout.NORTH);
+        nav.setOpaque(false); nav.setLayout(new BoxLayout(nav,BoxLayout.Y_AXIS)); nav.removeAll(); navButtons.clear();
+        for (String name : List.of("Home","Orders","Restaurant")) addNav(name, name.equals("Restaurant") ? "Restaurants" : name);
         sidebar.add(nav, BorderLayout.CENTER);
-
-        JLabel note = new JLabel("Made for your next craving");
-        note.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
-        note.setForeground(MUTED);
-        sidebar.add(note, BorderLayout.SOUTH);
-        return sidebar;
+        JPanel bottom = new JPanel(new BorderLayout()); bottom.setOpaque(false); addNav(bottom,"Settings","Settings"); sidebar.add(bottom,BorderLayout.SOUTH);
+        sidebar.revalidate(); sidebar.repaint();
     }
-
-    private void addNavButton(JPanel nav, String icon, String page) {
-        JButton button = new JButton(icon + "   " + page);
-        button.setHorizontalAlignment(SwingConstants.LEFT);
-        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        button.setForeground(INK);
-        button.setBackground(Color.WHITE);
-        button.setFocusPainted(false);
-        button.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 10));
-        button.setOpaque(true);
-        button.addActionListener(event -> {
-            if (selectedNav != null) {
-                selectedNav.setBackground(Color.WHITE);
-                selectedNav.setForeground(INK);
-            }
-            selectedNav = button;
-            button.setBackground(new Color(231, 244, 237));
-            button.setForeground(GREEN);
-            showPage(page);
-        });
-        nav.add(button);
-        if (page.equals("Home")) {
-            button.doClick();
-        }
+    private void addNav(String text, String target) { JButton b=navButton(text,target); nav.add(b); }
+    private void addNav(JPanel host,String text,String target) { JButton b=navButton(text,target); host.add(b); }
+    private JButton navButton(String text,String target) {
+        String icon=switch(text){case "Home"->"⌂";case "Orders"->"▤";case "Restaurant"->"♨";default->"⚙";};
+        JButton b=new JButton(collapsed?icon:icon+"   "+text); b.setHorizontalAlignment(SwingConstants.LEFT); b.setFont(font(14,true));
+        boolean active=currentPage.equals(target)|| (target.equals("Restaurants")&&currentPage.equals("Menu"));
+        b.setBackground(active?YELLOW:Color.WHITE); b.setForeground(INK); b.setFocusPainted(false); b.setBorder(new EmptyBorder(13,14,13,8)); b.setMaximumSize(new Dimension(Integer.MAX_VALUE,48));
+        b.addActionListener(e->showPage(target)); navButtons.put(target,b); return b;
     }
+    private void showPage(String page) { currentPage=page; ((CardLayout)pages.getLayout()).show(pages,page); rebuildSidebar(); if(page.equals("Orders"))refreshOrders(); }
 
-    private void showPage(String page) {
-        ((CardLayout) pages.getLayout()).show(pages, page);
-        if (page.equals("Orders")) refreshOperationalPanels();
+    private JPanel page(String title, boolean search) {
+        JPanel root=new JPanel(new BorderLayout(0,18)); root.setBackground(MAIN); root.setBorder(new EmptyBorder(30,36,28,36));
+        JPanel header=new JPanel(new BorderLayout()); header.setOpaque(false); header.add(label(title,28,true,INK),BorderLayout.WEST);
+        if(search){ SearchField f=new SearchField("Search"); f.setPreferredSize(new Dimension(280,42)); header.add(f,BorderLayout.EAST); }
+        root.add(header,BorderLayout.NORTH); return root;
     }
-
-    private JPanel createHomePage(FoodFindaApp app) {
-        JPanel page = new JPanel(new BorderLayout(0, 18));
-        page.setBackground(CANVAS);
-        page.setBorder(BorderFactory.createEmptyBorder(32, 36, 28, 36));
-
-        JLabel eyebrow = new JLabel("YOUR FOOD DASHBOARD");
-        eyebrow.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
-        eyebrow.setForeground(GREEN);
-        JLabel title = new JLabel("What sounds good today?");
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
-        title.setForeground(INK);
-        JLabel subtitle = new JLabel("A little something delicious is just around the corner.");
-        subtitle.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
-        subtitle.setForeground(MUTED);
-
-        JPanel heading = new JPanel(new GridLayout(0, 1, 0, 7));
-        heading.setOpaque(false);
-        heading.add(eyebrow);
-        heading.add(title);
-        heading.add(subtitle);
-        page.add(heading, BorderLayout.NORTH);
-
-        JPanel center = new JPanel(new BorderLayout(0, 16));
-        center.setOpaque(false);
-        JPanel welcome = new JPanel(new BorderLayout(12, 8));
-        welcome.setBackground(new Color(233, 243, 235));
-        welcome.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(218, 233, 220)),
-                BorderFactory.createEmptyBorder(20, 22, 20, 22)));
-        JLabel welcomeTitle = new JLabel("Welcome to FoodFinda");
-        welcomeTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 19));
-        welcomeTitle.setForeground(INK);
-        JTextArea message = new JTextArea("Discover local favorites, place an order, and follow it through delivery.\nYour next meal starts here.");
-        message.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
-        message.setForeground(new Color(75, 89, 81));
-        message.setOpaque(false);
-        message.setEditable(false);
-        message.setLineWrap(true);
-        message.setWrapStyleWord(true);
-        welcome.add(welcomeTitle, BorderLayout.NORTH);
-        welcome.add(message, BorderLayout.CENTER);
-        center.add(welcome, BorderLayout.NORTH);
-
-        JPanel launchCard = new JPanel(new BorderLayout(12, 8));
-        launchCard.setBackground(Color.WHITE);
-        launchCard.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(231, 234, 231)),
-                BorderFactory.createEmptyBorder(20, 22, 20, 22)));
-        JLabel launchTitle = new JLabel("Delivery simulator");
-        launchTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
-        launchTitle.setForeground(INK);
-        JLabel launchDescription = new JLabel("Place sample orders and watch the delivery flow.");
-        launchDescription.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        launchDescription.setForeground(MUTED);
-        JPanel launchText = new JPanel(new GridLayout(0, 1, 0, 6));
-        launchText.setOpaque(false);
-        launchText.add(launchTitle);
-        launchText.add(launchDescription);
-        launchCard.add(launchText, BorderLayout.CENTER);
-
-        JButton launch = new JButton("Start simulator");
-        launch.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        launch.setForeground(Color.WHITE);
-        launch.setBackground(GREEN);
-        launch.setFocusPainted(false);
-        launch.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
-        launch.setText("Browse restaurants");
-        launch.addActionListener(event -> showPage("Restaurants"));
-        launchCard.add(launch, BorderLayout.EAST);
-        center.add(launchCard, BorderLayout.CENTER);
-        JPanel summaryCard = new JPanel(new BorderLayout(8, 8));
-        summaryCard.setBackground(Color.WHITE);
-        summaryCard.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(231, 234, 231)),
-                BorderFactory.createEmptyBorder(18, 22, 18, 22)));
-        JLabel summaryTitle = new JLabel("Your activity");
-        summaryTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
-        summaryTitle.setForeground(INK);
-        homeSummary = new JLabel();
-        homeSummary.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        homeSummary.setForeground(MUTED);
-        summaryCard.add(summaryTitle, BorderLayout.NORTH);
-        summaryCard.add(homeSummary, BorderLayout.CENTER);
-        center.add(summaryCard, BorderLayout.SOUTH);
-        page.add(center, BorderLayout.CENTER);
-        return page;
+    private JPanel buildHome() {
+        JPanel p=page("Home",true); JPanel body=new JPanel(); body.setOpaque(false); body.setLayout(new BoxLayout(body,BoxLayout.Y_AXIS));
+        body.add(label("Categories",20,true,INK)); body.add(Box.createVerticalStrut(14));
+        JPanel cats=new JPanel(new GridLayout(1,3,16,0)); cats.setOpaque(false);
+        for(String c:List.of("japanese food","filipino food","fast food")){ RoundedPanel card=new RoundedPanel(Color.WHITE,8,INK,2); card.setLayout(new BorderLayout(12,0)); card.setBorder(new EmptyBorder(10,12,10,12)); card.add(new ImagePlaceholder(90,76,8,false,null),BorderLayout.WEST); JLabel l=label(c,17,true,INK); l.setHorizontalAlignment(SwingConstants.CENTER); card.add(l,BorderLayout.CENTER); card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)); card.addMouseListener(click(e->showPage("Restaurants"))); cats.add(card); }
+        cats.setPreferredSize(new Dimension(800,100)); body.add(cats); body.add(Box.createVerticalStrut(28)); body.add(label("Featured",21,true,INK)); body.add(Box.createVerticalStrut(12));
+        JPanel featured=new JPanel(new GridLayout(1,2,18,0)); featured.setOpaque(false); featured.add(restaurantCard(restaurants.get(0))); featured.add(restaurantCard(restaurants.get(1))); body.add(featured);
+        p.add(scroll(body),BorderLayout.CENTER); return p;
     }
-
-    private JPanel createInfoPage(String titleText, String headingText, String descriptionText) {
-        JPanel page = new JPanel(new BorderLayout(0, 16));
-        page.setBackground(CANVAS);
-        page.setBorder(BorderFactory.createEmptyBorder(32, 36, 28, 36));
-        JLabel eyebrow = new JLabel(titleText.toUpperCase());
-        eyebrow.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
-        eyebrow.setForeground(GREEN);
-        JLabel heading = new JLabel(headingText);
-        heading.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
-        heading.setForeground(INK);
-        JPanel header = new JPanel(new GridLayout(0, 1, 0, 8));
-        header.setOpaque(false);
-        header.add(eyebrow);
-        header.add(heading);
-        page.add(header, BorderLayout.NORTH);
-
-        JLabel description = new JLabel("<html><div style='width:340px'>" + escapeHtml(descriptionText) + "</div></html>");
-        description.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
-        description.setForeground(MUTED);
-        JPanel card = new JPanel(new BorderLayout());
-        card.setBackground(Color.WHITE);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(231, 234, 231)),
-                BorderFactory.createEmptyBorder(24, 24, 24, 24)));
-        card.add(description, BorderLayout.NORTH);
-        page.add(card, BorderLayout.CENTER);
-        return page;
+    private JPanel buildRestaurants() {
+        JPanel p=page("Restaurants",true); JPanel grid=new JPanel(new GridLayout(0,2,18,18)); grid.setOpaque(false);
+        restaurants.forEach(r->grid.add(restaurantCard(r))); p.add(scroll(grid),BorderLayout.CENTER); return p;
     }
-
-    private JPanel createOrdersPage() {
-        JPanel page = new JPanel(new BorderLayout(0, 14));
-        page.setBackground(CANVAS);
-        page.setBorder(BorderFactory.createEmptyBorder(28, 30, 24, 30));
-        JPanel header = createHeader("ORDER CENTER", "Orders");
-        page.add(header, BorderLayout.NORTH);
-
-        ordersTableModel = new OrdersTableModel();
-        ordersTable = createTable(ordersTableModel);
-        ordersSummary = new JLabel("No orders yet. Choose a restaurant to place your first order.");
-        ordersSummary.setForeground(MUTED);
-        ordersSummary.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-
-        ridersTableModel = new RidersTableModel();
-        ridersTable = createTable(ridersTableModel);
-        JPanel riderCard = new JPanel(new BorderLayout(0, 8));
-        riderCard.setBackground(Color.WHITE);
-        riderCard.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(231, 234, 231)),
-                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
-        JLabel ridersTitle = new JLabel("Delivery riders");
-        ridersTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
-        ridersTitle.setForeground(INK);
-        riderCard.add(ridersTitle, BorderLayout.NORTH);
-        riderCard.add(new JScrollPane(ridersTable), BorderLayout.CENTER);
-
-        JButton placeOrder = new JButton("Place order");
-        stylePrimaryButton(placeOrder);
-        JButton advanceOrder = new JButton("Advance selected order");
-        styleSmallButton(advanceOrder);
-        JButton refresh = new JButton("Refresh");
-        styleSmallButton(refresh);
-        JPanel actions = new JPanel(new GridLayout(1, 3, 8, 0));
-        actions.setOpaque(false);
-        actions.add(placeOrder);
-        actions.add(advanceOrder);
-        actions.add(refresh);
-        JPanel left = new JPanel(new BorderLayout(0, 10));
-        left.setOpaque(false);
-        left.add(ordersSummary, BorderLayout.NORTH);
-        left.add(new JScrollPane(ordersTable), BorderLayout.CENTER);
-        left.add(actions, BorderLayout.SOUTH);
-        JPanel split = new JPanel(new GridLayout(1, 2, 14, 0));
-        split.setOpaque(false);
-        split.add(left);
-        split.add(riderCard);
-        page.add(split, BorderLayout.CENTER);
-
-        placeOrder.addActionListener(event -> showPlaceOrderDialog());
-        advanceOrder.addActionListener(event -> advanceSelectedOrder());
-        refresh.addActionListener(event -> refreshOperationalPanels());
-        refreshOperationalPanels();
-        return page;
+    private JPanel restaurantCard(FoodPlace place) {
+        RoundedPanel card=new RoundedPanel(Color.WHITE,12,null,0); card.setLayout(new BorderLayout()); card.setBorder(new EmptyBorder(12,12,12,12));
+        JPanel cover=new JPanel(null); cover.setOpaque(false); ImagePlaceholder image=new ImagePlaceholder(360,150,10,false,place.cover); image.setBounds(0,0,360,150); cover.add(image);
+        ImagePlaceholder logo=new ImagePlaceholder(68,68,34,true,null); logo.setBounds(275,115,68,68); cover.add(logo); cover.setPreferredSize(new Dimension(360,188)); card.add(cover,BorderLayout.NORTH);
+        JPanel details=new JPanel(); details.setOpaque(false); details.setLayout(new BoxLayout(details,BoxLayout.Y_AXIS)); details.add(label(place.name.toUpperCase(Locale.ROOT),17,true,INK)); details.add(label(place.cuisine,13,false,MUTED));
+        details.add(Box.createVerticalStrut(12)); details.add(label("★  4.8     ◷  20-30 mins     ⌖  " + place.branch,12,true,new Color(180,130,0))); card.add(details,BorderLayout.CENTER);
+        card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)); card.addMouseListener(click(e->{selected=place;showPage("Menu");refreshMenu();})); return card;
     }
-
-    private void showPlaceOrderDialog() {
-        List<Restaurant> availableRestaurants = app.getRestaurants().stream().filter(Restaurant::available).toList();
-        if (availableRestaurants.isEmpty()) {
-            JOptionPane.showMessageDialog(frame, "There are no available restaurants right now.",
-                    "No restaurants available", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        JTextField customer = new JTextField(18);
-        JComboBox<Restaurant> restaurant = new JComboBox<>(availableRestaurants.toArray(Restaurant[]::new));
-        restaurant.setRenderer((list, value, index, selected, focus) -> {
-            JLabel label = new JLabel(value == null ? "" : value.name() + " · " + value.category());
-            label.setOpaque(true);
-            label.setBackground(selected ? list.getSelectionBackground() : list.getBackground());
-            label.setForeground(selected ? list.getSelectionForeground() : list.getForeground());
-            return label;
-        });
-        if (selectedRestaurant != null && selectedRestaurant.available()) restaurant.setSelectedItem(selectedRestaurant);
-        JTextField item = new JTextField(18);
-        JSpinner x = new JSpinner(new javax.swing.SpinnerNumberModel(0, -10000, 10000, 1));
-        JSpinner y = new JSpinner(new javax.swing.SpinnerNumberModel(0, -10000, 10000, 1));
-        JCheckBox urgent = new JCheckBox("Mark as urgent");
-        JPanel form = new JPanel(new GridLayout(0, 2, 10, 9));
-        form.add(new JLabel("Customer name")); form.add(customer);
-        form.add(new JLabel("Restaurant")); form.add(restaurant);
-        form.add(new JLabel("Food item")); form.add(item);
-        form.add(new JLabel("Delivery grid X")); form.add(x);
-        form.add(new JLabel("Delivery grid Y")); form.add(y);
-        form.add(new JLabel("Priority")); form.add(urgent);
-        while (JOptionPane.showConfirmDialog(frame, form, "Place food order", JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            if (customer.getText().isBlank() || item.getText().isBlank()) {
-                JOptionPane.showMessageDialog(frame, "Enter both the customer name and food item.",
-                        "Missing information", JOptionPane.WARNING_MESSAGE);
-                continue;
-            }
-            FoodOrder order = app.placeOrder(customer.getText(), (Restaurant) restaurant.getSelectedItem(), item.getText(),
-                    new Location((Integer) x.getValue(), (Integer) y.getValue()), urgent.isSelected());
-            String rider = order.getRider() == null ? "No rider is available; the order is queued."
-                    : "Assigned rider " + order.getRider().getName() + ". Route: " + app.getRoute(order.getId());
-            refreshOperationalPanels();
-            showPage("Orders");
-            JOptionPane.showMessageDialog(frame, "Order #" + order.getId() + " placed.\n" + rider,
-                    "Order placed", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
+    private JPanel buildMenu() {
+        JPanel p=page("Restaurant",false); JPanel body=new JPanel(); body.setOpaque(false); body.setLayout(new BoxLayout(body,BoxLayout.Y_AXIS));
+        JButton back=textButton("< Back",14,false); back.addActionListener(e->showPage("Restaurants")); body.add(back); body.add(Box.createVerticalStrut(8));
+        RoundedPanel hero=new RoundedPanel(Color.WHITE,12,null,0); hero.setLayout(new BorderLayout(14,8)); hero.setBorder(new EmptyBorder(18,18,18,18)); hero.add(new ImagePlaceholder(84,84,42,true,null),BorderLayout.WEST);
+        JPanel head=new JPanel(); head.setOpaque(false); head.setLayout(new BoxLayout(head,BoxLayout.Y_AXIS)); head.add(label(selected.name,22,true,INK)); head.add(label("Good food, made for sharing",13,false,MUTED));
+        JPanel pills=new JPanel(new FlowLayout(FlowLayout.LEFT,7,9)); pills.setOpaque(false);
+        for(String category:List.of("All","Family Plan","Chicken Joy","Yum Burger","Jolly Spaghetti")){JButton b=pill(category,category.equals(filterCategory));b.addActionListener(e->{filterCategory=category;refreshMenu();});pills.add(b);} head.add(pills); hero.add(head,BorderLayout.CENTER); body.add(hero); body.add(Box.createVerticalStrut(14));
+        RoundedPanel products=new RoundedPanel(Color.WHITE,12,null,0); products.setLayout(new BorderLayout(0,10)); products.setBorder(new EmptyBorder(16,16,16,16));
+        JPanel tools=new JPanel(new BorderLayout());tools.setOpaque(false);JButton cartBtn=textButton("🛒  Cart",17,true);cartBtn.addActionListener(e->showCart());tools.add(cartBtn,BorderLayout.WEST);SearchField search=new SearchField("Search menu");search.setPreferredSize(new Dimension(250,40));search.addDocumentListener(doc(()->{query=search.getText();refreshMenu();}));tools.add(search,BorderLayout.EAST);
+        menuRows=new JPanel();menuRows.setOpaque(false);menuRows.setLayout(new BoxLayout(menuRows,BoxLayout.Y_AXIS));products.add(tools,BorderLayout.NORTH);products.add(menuRows,BorderLayout.CENTER);body.add(products);p.add(scroll(body),BorderLayout.CENTER);return p;
     }
-
-    private void advanceSelectedOrder() {
-        int selected = ordersTable.getSelectedRow();
-        if (selected < 0) {
-            JOptionPane.showMessageDialog(frame, "Select an order first.", "No order selected", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        FoodOrder order = ordersTableModel.getOrder(ordersTable.convertRowIndexToModel(selected));
-        if (!app.advanceOrder(order.getId())) {
-            JOptionPane.showMessageDialog(frame, "This order cannot advance until a rider is available.",
-                    "Delivery not advanced", JOptionPane.WARNING_MESSAGE);
-            refreshOperationalPanels();
-            return;
-        }
-        refreshOperationalPanels();
-        JOptionPane.showMessageDialog(frame, "Order #" + order.getId() + " is now " + order.getStatus() + ".",
-                "Delivery updated", JOptionPane.INFORMATION_MESSAGE);
+    private void refreshMenu(){if(menuRows==null)return;menuRows.removeAll();for(FoodItem item:selected.items){if(!filterCategory.equals("All")&&!item.category.equalsIgnoreCase(filterCategory))continue;if(!query.isBlank()&&!item.name.toLowerCase().contains(query.toLowerCase()))continue;menuRows.add(menuRow(item));menuRows.add(Box.createVerticalStrut(9));}menuRows.revalidate();menuRows.repaint();}
+    private JPanel menuRow(FoodItem item){RoundedPanel row=new RoundedPanel(new Color(246,246,246),10,null,0);row.setLayout(new BorderLayout(13,0));row.setBorder(new EmptyBorder(10,12,10,12));row.add(new ImagePlaceholder(86,76,8,false,item.image),BorderLayout.WEST);JPanel info=new JPanel();info.setOpaque(false);info.setLayout(new BoxLayout(info,BoxLayout.Y_AXIS));info.add(label(item.name,16,true,INK));info.add(label(item.description,12,false,MUTED));info.add(Box.createVerticalStrut(8));info.add(label(money(item.price),15,true,INK));row.add(info,BorderLayout.CENTER);JButton plus=roundButton("+",YELLOW,20,42,42);plus.addActionListener(e->showItemDialog(item));row.add(plus,BorderLayout.EAST);row.setMaximumSize(new Dimension(Integer.MAX_VALUE,100));return row;}
+    private JPanel buildCheckout(){
+        JPanel p=page("Checkout",false);JPanel columns=new JPanel(new GridLayout(1,2,18,0));columns.setOpaque(false);JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
+        left.add(infoCard("⌖  Delivery Address","123 Sampaguita Street","Quezon City, Metro Manila",true));left.add(Box.createVerticalStrut(12));left.add(infoCard("♙  Personal Details","Alex Morgan","alex@example.com  ·  0917 555 0101",false));left.add(Box.createVerticalStrut(12));
+        RoundedPanel paymentCard=new RoundedPanel(Color.WHITE,8,INK,1);paymentCard.setLayout(new BoxLayout(paymentCard,BoxLayout.Y_AXIS));paymentCard.setBorder(new EmptyBorder(16,17,16,17));paymentCard.add(label("Payment",17,true,INK));ButtonGroup group=new ButtonGroup();for(String method:List.of("Cash on delivery","GCash","Paymaya")){JRadioButton rb=new JRadioButton("   "+method);rb.setOpaque(false);rb.setFont(font(14,false));rb.setSelected(method.equals(payment));rb.addActionListener(e->payment=method);group.add(rb);paymentCard.add(rb);}left.add(paymentCard);
+        RoundedPanel summary=new RoundedPanel(Color.WHITE,10,null,0);summary.setLayout(new BoxLayout(summary,BoxLayout.Y_AXIS));summary.setBorder(new EmptyBorder(18,18,18,18));summary.add(label("Order from",17,true,INK));summary.add(label(selected.name,14,false,MUTED));summary.add(Box.createVerticalStrut(12));for(CartLine line:cart){summary.add(label(line.quantity+"x  "+line.item.name+"    "+money(line.total()),14,false,INK));summary.add(Box.createVerticalStrut(7));}if(cart.isEmpty())summary.add(label("Your cart is empty",13,false,MUTED));summary.add(Box.createVerticalStrut(16));summary.add(label("Subtotal                         "+money(subtotal()),14,false,INK));summary.add(label("Delivery Fee                    "+money(50),14,false,INK));summary.add(label("Total                                 "+money(subtotal()+50),18,true,INK));summary.add(Box.createVerticalStrut(15));JButton place=roundButton("Place Order",YELLOW,14,50,0);place.setAlignmentX(Component.CENTER_ALIGNMENT);place.addActionListener(e->placeOrder());summary.add(place);JButton cancel=roundButton("Cancel",new Color(225,225,225),14,44,0);cancel.setAlignmentX(Component.CENTER_ALIGNMENT);cancel.addActionListener(e->showPage("Menu"));summary.add(Box.createVerticalStrut(8));summary.add(cancel);columns.add(left);columns.add(summary);p.add(scroll(columns),BorderLayout.CENTER);return p;
     }
+    private JPanel infoCard(String title,String line1,String line2,boolean note){RoundedPanel c=new RoundedPanel(Color.WHITE,8,INK,1);c.setLayout(new BorderLayout(8,8));c.setBorder(new EmptyBorder(15,16,15,16));JPanel top=new JPanel(new BorderLayout());top.setOpaque(false);top.add(label(title,17,true,INK),BorderLayout.WEST);JButton change=pill("Change",false);top.add(change,BorderLayout.EAST);c.add(top,BorderLayout.NORTH);JPanel text=new JPanel();text.setOpaque(false);text.setLayout(new BoxLayout(text,BoxLayout.Y_AXIS));text.add(label(line1,15,true,INK));text.add(label(line2,13,false,MUTED));if(note){JTextArea area=new JTextArea("Note",2,20);area.setForeground(MUTED);text.add(Box.createVerticalStrut(8));text.add(area);}c.add(text,BorderLayout.CENTER);c.setMaximumSize(new Dimension(Integer.MAX_VALUE,note?180:105));return c;}
+    private JPanel buildOrders(){JPanel p=page("Orders",false);JPanel list=new JPanel();list.setOpaque(false);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));p.add(scroll(list),BorderLayout.CENTER);ordersPanel=list;refreshOrders();return p;}
+    private JPanel ordersPanel;
+    private void refreshOrders(){if(ordersPanel==null)return;ordersPanel.removeAll();if(orders.isEmpty()){JLabel empty=label("No orders yet",24,true,INK);empty.setAlignmentX(Component.CENTER_ALIGNMENT);ordersPanel.add(Box.createVerticalStrut(130));ordersPanel.add(empty);JButton browse=roundButton("Browse restaurants",YELLOW,14,48,220);browse.setAlignmentX(Component.CENTER_ALIGNMENT);browse.addActionListener(e->showPage("Restaurants"));ordersPanel.add(Box.createVerticalStrut(18));ordersPanel.add(browse);}else for(PastOrder o:orders){RoundedPanel c=new RoundedPanel(Color.WHITE,10,null,0);c.setLayout(new BoxLayout(c,BoxLayout.Y_AXIS));c.setBorder(new EmptyBorder(17,18,17,18));c.add(label(o.restaurant,18,true,INK));c.add(label(o.items,13,false,MUTED));c.add(label(money(o.total)+"  ·  "+o.status(),15,true,INK));ordersPanel.add(c);ordersPanel.add(Box.createVerticalStrut(12));}ordersPanel.revalidate();ordersPanel.repaint();}
+    private JPanel buildSettings(){JPanel p=new JPanel(new BorderLayout());p.setBackground(YELLOW);p.setBorder(new EmptyBorder(28,28,28,28));JPanel inner=new JPanel();inner.setBackground(Color.WHITE);inner.setBorder(new EmptyBorder(22,24,22,24));inner.setLayout(new BoxLayout(inner,BoxLayout.Y_AXIS));inner.add(label("Settings",26,true,INK));inner.add(Box.createVerticalStrut(12));inner.add(settingsCard("Your Account","Alex Morgan   ·   alex@example.com","Change Photo     Change Password"));inner.add(settingsCard("Order Settings","Manage your payment methods","Delivery Preferences"));inner.add(settingsCard("Notification","Notifications", "Toggle"));JPanel appearance=settingsCard("Appearance","Light Mode","Dark Mode");JToggleButton mode=new JToggleButton("Dark Mode");mode.setSelected(dark);mode.addActionListener(e->{dark=mode.isSelected();updateTheme();});appearance.add(mode);inner.add(appearance);p.add(scroll(inner),BorderLayout.CENTER);return p;}
+    private JPanel settingsCard(String title,String a,String b){RoundedPanel c=new RoundedPanel(LIGHT_YELLOW,12,null,0);c.setLayout(new BoxLayout(c,BoxLayout.Y_AXIS));c.setBorder(new EmptyBorder(16,18,16,18));c.add(label(title,18,true,INK));c.add(Box.createVerticalStrut(8));c.add(label(a,14,false,INK));c.add(label(b,14,false,INK));c.setMaximumSize(new Dimension(Integer.MAX_VALUE,125));return c;}
 
-    private void refreshOperationalPanels() {
-        if (ordersTableModel != null) ordersTableModel.setOrders(app.getOrders());
-        if (ridersTableModel != null) ridersTableModel.setRiders(app.getRiders());
-        if (ordersSummary != null) ordersSummary.setText(app.getOrders().isEmpty()
-                ? "No orders yet. Choose a restaurant to place your first order."
-                : app.getOrders().size() + " order(s). Urgent orders appear first.");
-        if (homeSummary != null) homeSummary.setText("Orders: " + app.getOrders().size()
-                + "  ·  Available riders: " + app.getRiders().stream().filter(Rider::isAvailable).count()
-                + " of " + app.getRiders().size());
-    }
+    private void showItemDialog(FoodItem item){JDialog d=new JDialog(frame,true);d.setUndecorated(true);RoundedPanel content=new RoundedPanel(Color.WHITE,18,null,0);content.setLayout(new BorderLayout(0,12));content.setBorder(new EmptyBorder(12,12,18,12));JPanel hero=new JPanel(new BorderLayout());hero.setBackground(YELLOW);hero.add(new ImagePlaceholder(360,205,14,false,item.image),BorderLayout.CENTER);JButton close=textButton("×",25,true);close.addActionListener(e->d.dispose());hero.add(close,BorderLayout.EAST);content.add(hero,BorderLayout.NORTH);JPanel mid=new JPanel();mid.setOpaque(false);mid.setLayout(new BoxLayout(mid,BoxLayout.Y_AXIS));mid.add(label(item.name,23,true,INK));mid.add(label(money(item.price),16,true,INK));JSpinner qty=new JSpinner(new SpinnerNumberModel(1,1,99,1));qty.setMaximumSize(new Dimension(100,38));mid.add(Box.createVerticalStrut(10));mid.add(qty);content.add(mid,BorderLayout.CENTER);JButton add=roundButton("Add to Cart",YELLOW,15,48,0);add.addActionListener(e->{CartLine existing=cart.stream().filter(x->x.item==item).findFirst().orElse(null);if(existing==null)cart.add(new CartLine(item,(Integer)qty.getValue()));else existing.quantity+=(Integer)qty.getValue();d.dispose();});content.add(add,BorderLayout.SOUTH);d.setContentPane(content);d.setSize(400,440);d.setLocationRelativeTo(frame);d.setVisible(true);}
+    private void showCart(){JDialog d=new JDialog(frame,true);d.setTitle("All orders");JPanel body=new JPanel();body.setBorder(new EmptyBorder(18,20,18,20));body.setLayout(new BoxLayout(body,BoxLayout.Y_AXIS));JPanel title=new JPanel(new BorderLayout());title.add(label("All orders",22,true,INK));JButton close=textButton("×",22,true);close.addActionListener(e->d.dispose());title.add(close,BorderLayout.EAST);body.add(title);if(cart.isEmpty())body.add(label("Your cart is empty.",14,false,MUTED));for(CartLine line:new ArrayList<>(cart)){JPanel row=new JPanel(new BorderLayout(12,0));row.setBorder(new EmptyBorder(10,0,10,0));row.add(new ImagePlaceholder(60,54,8,false,line.item.image),BorderLayout.WEST);row.add(label(line.quantity+"x  "+line.item.name+"    "+money(line.total()),14,true,INK));JButton remove=textButton("Remove",12,false);remove.setForeground(RED);remove.addActionListener(e->{cart.remove(line);d.dispose();showCart();});row.add(remove,BorderLayout.EAST);body.add(row);}body.add(Box.createVerticalStrut(12));body.add(label("Subtotal                       "+money(subtotal()),16,true,INK));JButton checkout=roundButton("Go to checkout",YELLOW,14,46,0);checkout.addActionListener(e->{d.dispose();showPage("Checkout");});body.add(checkout);d.setContentPane(body);d.setSize(430,540);d.setLocationRelativeTo(frame);d.setVisible(true);}
+    private void placeOrder(){if(cart.isEmpty()){JOptionPane.showMessageDialog(frame,"Add an item before placing your order.");return;}String names=cart.stream().map(x->x.quantity+"x "+x.item.name).reduce((a,b)->a+", "+b).orElse("");orders.add(new PastOrder(selected.name,names,subtotal()+50));cart.clear();refreshOrders();showPage("Orders");}
+    private void updateTheme(){Color bg=dark?new Color(45,45,45):MAIN;pages.setBackground(bg);for(Component c:pages.getComponents())if(c instanceof JPanel j)j.setBackground(bg);frame.repaint();}
 
-    private JPanel createSettingsPage() {
-        JPanel page = new JPanel(new BorderLayout(0, 16));
-        page.setBackground(CANVAS);
-        page.setBorder(BorderFactory.createEmptyBorder(32, 36, 28, 36));
-        page.add(createHeader("PREFERENCES", "Settings"), BorderLayout.NORTH);
-        JPanel card = new JPanel(new GridLayout(0, 1, 0, 12));
-        card.setBackground(Color.WHITE);
-        card.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(231, 234, 231)),
-                BorderFactory.createEmptyBorder(22, 24, 22, 24)));
-        JLabel heading = new JLabel("Simulator preferences");
-        heading.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
-        heading.setForeground(INK);
-        JCheckBox confirmActions = new JCheckBox("Show a confirmation after order and delivery updates", true);
-        confirmActions.setOpaque(false);
-        JLabel info = new JLabel("Orders and rider availability are kept for this app session.");
-        info.setForeground(MUTED);
-        card.add(heading);
-        card.add(confirmActions);
-        card.add(info);
-        page.add(card, BorderLayout.CENTER);
-        return page;
-    }
+    private static JPanel scroll(JComponent c){JScrollPane s=new JScrollPane(c);s.setBorder(null);s.getViewport().setBackground(MAIN);s.getVerticalScrollBar().setUnitIncrement(18);s.getVerticalScrollBar().setPreferredSize(new Dimension(8,0));JPanel wrap=new JPanel(new BorderLayout());wrap.setOpaque(false);wrap.add(s);return wrap;}
+    private static JLabel label(String text,int size,boolean bold,Color color){JLabel l=new JLabel(text);l.setFont(font(size,bold));l.setForeground(color);return l;}
+    private static Font font(int size,boolean bold){return new Font("Poppins",bold?Font.BOLD:Font.PLAIN,size);}
+    private static JButton textButton(String text,int size,Color color){JButton b=new JButton(text);b.setFont(font(size,true));b.setForeground(color);b.setContentAreaFilled(false);b.setBorderPainted(false);b.setFocusPainted(false);return b;}
+    private static JButton textButton(String text,int size,boolean bold){return textButton(text,size,INK);}
+    private static JButton roundButton(String text,Color bg,int fs,int h,int width){JButton b=new JButton(text);b.setFont(font(fs,true));b.setBackground(bg);b.setForeground(INK);b.setFocusPainted(false);b.setBorder(new EmptyBorder(9,18,9,18));if(width>0)b.setPreferredSize(new Dimension(width,h));else b.setPreferredSize(new Dimension(220,h));b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));return b;}
+    private static JButton pill(String text,boolean active){JButton b=roundButton(text,active?YELLOW:new Color(237,237,237),12,34,0);b.setPreferredSize(new Dimension(text.length()*8+28,34));return b;}
+    private static String money(double amount){NumberFormat f=NumberFormat.getNumberInstance(Locale.US);f.setMinimumFractionDigits(2);f.setMaximumFractionDigits(2);return "₱"+f.format(amount);}
+    private double subtotal(){return cart.stream().mapToDouble(CartLine::total).sum();}
+    private static MouseAdapter click(java.util.function.Consumer<MouseEvent> action){return new MouseAdapter(){public void mouseClicked(MouseEvent e){action.accept(e);}};}
+    private static DocumentListener doc(Runnable r){return new DocumentListener(){public void insertUpdate(DocumentEvent e){r.run();}public void removeUpdate(DocumentEvent e){r.run();}public void changedUpdate(DocumentEvent e){r.run();}};}
 
-    private JPanel createHeader(String eyebrowText, String titleText) {
-        JLabel eyebrow = new JLabel(eyebrowText);
-        eyebrow.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
-        eyebrow.setForeground(GREEN);
-        JLabel title = new JLabel(titleText);
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 27));
-        title.setForeground(INK);
-        JPanel header = new JPanel(new GridLayout(0, 1, 0, 7));
-        header.setOpaque(false);
-        header.add(eyebrow);
-        header.add(title);
-        return header;
-    }
-
-    private JTable createTable(javax.swing.table.TableModel model) {
-        JTable table = new JTable(model);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(29);
-        table.setFillsViewportHeight(true);
-        table.setAutoCreateRowSorter(true);
-        table.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        table.getTableHeader().setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-        table.getTableHeader().setReorderingAllowed(false);
-        return table;
-    }
-
-    private JPanel createRestaurantsPage() {
-        JPanel page = new JPanel(new BorderLayout(0, 16));
-        page.setBackground(CANVAS);
-        page.setBorder(BorderFactory.createEmptyBorder(28, 30, 24, 30));
-
-        JLabel eyebrow = new JLabel("EXPLORE NEARBY");
-        eyebrow.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
-        eyebrow.setForeground(GREEN);
-        JLabel heading = new JLabel("Restaurants");
-        heading.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 27));
-        heading.setForeground(INK);
-        JPanel header = new JPanel(new GridLayout(0, 1, 0, 7));
-        header.setOpaque(false);
-        header.add(eyebrow);
-        header.add(heading);
-        page.add(header, BorderLayout.NORTH);
-
-        JComboBox<String> categoryFilter = new JComboBox<>();
-        categoryFilter.addItem("All categories");
-        boolean[] updatingCategories = {false};
-        JComboBox<String> availabilityFilter = new JComboBox<>(new String[]{"Any availability", "Available", "Unavailable"});
-        JTextField searchField = new JTextField();
-        searchField.setToolTipText("Search restaurant names");
-        searchField.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        JButton searchButton = new JButton("Search");
-        styleSmallButton(searchButton);
-        JPanel filters = new JPanel(new BorderLayout(8, 0));
-        filters.setOpaque(false);
-        filters.add(searchField, BorderLayout.CENTER);
-        JPanel options = new JPanel(new GridLayout(1, 2, 8, 0));
-        options.setOpaque(false);
-        options.add(categoryFilter);
-        options.add(availabilityFilter);
-        filters.add(options, BorderLayout.EAST);
-
-        RestaurantTableModel tableModel = restaurantTableModel;
-        JTable table = new JTable(tableModel);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(32);
-        table.setFillsViewportHeight(true);
-        table.setAutoCreateRowSorter(true);
-        table.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        table.getTableHeader().setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-        table.getTableHeader().setReorderingAllowed(false);
-        table.setSelectionBackground(new Color(231, 244, 237));
-        table.setSelectionForeground(INK);
-
-        JLabel detail = new JLabel("Select a restaurant to view its details.");
-        detail.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        detail.setForeground(MUTED);
-        detail.setBorder(BorderFactory.createEmptyBorder(10, 2, 2, 2));
-        JButton chooseButton = new JButton("Choose restaurant");
-        stylePrimaryButton(chooseButton);
-        chooseButton.setEnabled(false);
-        JLabel status = new JLabel("Loading restaurants...");
-        status.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
-        status.setForeground(MUTED);
-        JProgressBar progress = new JProgressBar();
-        progress.setIndeterminate(true);
-        progress.setPreferredSize(new Dimension(90, 10));
-
-        JPanel detailBar = new JPanel(new BorderLayout(12, 0));
-        detailBar.setOpaque(false);
-        detailBar.add(detail, BorderLayout.CENTER);
-        detailBar.add(chooseButton, BorderLayout.EAST);
-        JPanel statusBar = new JPanel(new BorderLayout(8, 0));
-        statusBar.setOpaque(false);
-        statusBar.add(status, BorderLayout.CENTER);
-        statusBar.add(progress, BorderLayout.EAST);
-        JPanel bottom = new JPanel(new BorderLayout(0, 6));
-        bottom.setOpaque(false);
-        bottom.add(detailBar, BorderLayout.NORTH);
-        bottom.add(statusBar, BorderLayout.SOUTH);
-
-        JPanel results = new JPanel(new BorderLayout(0, 8));
-        results.setOpaque(false);
-        results.add(filters, BorderLayout.NORTH);
-        results.add(new JScrollPane(table), BorderLayout.CENTER);
-        results.add(bottom, BorderLayout.SOUTH);
-        page.add(results, BorderLayout.CENTER);
-
-        Runnable refresh = () -> loadRestaurants(searchField.getText(),
-                (String) categoryFilter.getSelectedItem(),
-                availabilityFilter.getSelectedIndex(), categoryFilter, tableModel,
-                detail, chooseButton, status, progress, updatingCategories);
-        searchButton.addActionListener(event -> refresh.run());
-        searchField.addActionListener(event -> refresh.run());
-        categoryFilter.addActionListener(event -> {
-            if (!updatingCategories[0]) refresh.run();
-        });
-        availabilityFilter.addActionListener(event -> refresh.run());
-        table.getSelectionModel().addListSelectionListener(event -> {
-            if (event.getValueIsAdjusting()) return;
-            int selectedRow = table.getSelectedRow();
-            if (selectedRow < 0) {
-                selectedRestaurant = null;
-                chooseButton.setEnabled(false);
-                detail.setText("Select a restaurant to view its details.");
-                return;
-            }
-            selectedRestaurant = tableModel.getRestaurant(table.convertRowIndexToModel(selectedRow));
-            detail.setText("<html><b>" + escapeHtml(selectedRestaurant.name()) + "</b> | "
-                    + escapeHtml(selectedRestaurant.category()) + " | "
-                    + escapeHtml(selectedRestaurant.address()) + " | Rating "
-                    + String.format("%.1f", selectedRestaurant.rating()) + " | "
-                    + (selectedRestaurant.available() ? "Available" : "Unavailable") + "</html>");
-            chooseButton.setEnabled(true);
-        });
-        chooseButton.addActionListener(event -> {
-            if (selectedRestaurant != null) {
-                restaurantSelectionHandler.accept(selectedRestaurant);
-                if (!selectedRestaurant.available()) {
-                    JOptionPane.showMessageDialog(frame, selectedRestaurant.name() + " is currently unavailable.",
-                            "Restaurant unavailable", JOptionPane.INFORMATION_MESSAGE);
-                    return;
-                }
-                showPlaceOrderDialog();
-            }
-        });
-        refresh.run();
-        return page;
-    }
-
-    private void loadRestaurants(String name, String category, int availabilityIndex,
-                                 JComboBox<String> categoryFilter, RestaurantTableModel tableModel,
-                                 JLabel detail, JButton chooseButton, JLabel status, JProgressBar progress,
-                                 boolean[] updatingCategories) {
-        RestaurantService.Availability availability = switch (availabilityIndex) {
-            case 1 -> RestaurantService.Availability.AVAILABLE;
-            case 2 -> RestaurantService.Availability.UNAVAILABLE;
-            default -> RestaurantService.Availability.ANY;
-        };
-        status.setText("Loading restaurants...");
-        progress.setVisible(false);
-        chooseButton.setEnabled(false);
-        List<Restaurant> matches = restaurantService.browse(name, category, availability);
-        List<String> categories = restaurantService.getCategories();
-        RestaurantResults results = new RestaurantResults(matches, categories);
-        String selectedCategory = (String) categoryFilter.getSelectedItem();
-        updatingCategories[0] = true;
-        try {
-            categoryFilter.removeAllItems();
-            categoryFilter.addItem("All categories");
-            results.categories().forEach(categoryFilter::addItem);
-            categoryFilter.setSelectedItem(results.categories().contains(selectedCategory)
-                    ? selectedCategory : "All categories");
-        } finally {
-            updatingCategories[0] = false;
-        }
-        tableModel.setRestaurants(results.restaurants());
-        selectedRestaurant = null;
-        detail.setText("Select a restaurant to view its details.");
-        status.setText(results.restaurants().size() + " restaurant(s) found");
-        if (results.restaurants().isEmpty()) status.setText("No restaurants match these filters.");
-    }
-
-    private static void styleSmallButton(JButton button) {
-        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-        button.setFocusPainted(false);
-    }
-
-    private static void stylePrimaryButton(JButton button) {
-        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-        button.setForeground(Color.WHITE);
-        button.setBackground(GREEN);
-        button.setFocusPainted(false);
-        button.setBorder(BorderFactory.createEmptyBorder(10, 15, 10, 15));
-    }
-
-    private static String escapeHtml(String value) {
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
-    private record RestaurantResults(List<Restaurant> restaurants, List<String> categories) { }
-
-    private static final class RestaurantTableModel extends AbstractTableModel {
-        private final String[] columns = {"Restaurant", "Category", "Rating", "Availability"};
-        private List<Restaurant> restaurants = List.of();
-
-        void setRestaurants(List<Restaurant> restaurants) {
-            this.restaurants = List.copyOf(restaurants);
-            fireTableDataChanged();
-        }
-
-        Restaurant getRestaurant(int row) { return restaurants.get(row); }
-
-        @Override public int getRowCount() { return restaurants.size(); }
-        @Override public int getColumnCount() { return columns.length; }
-        @Override public String getColumnName(int column) { return columns[column]; }
-
-        @Override
-        public Object getValueAt(int row, int column) {
-            Restaurant restaurant = restaurants.get(row);
-            return switch (column) {
-                case 0 -> restaurant.name();
-                case 1 -> restaurant.category();
-                case 2 -> String.format("★ %.1f", restaurant.rating());
-                case 3 -> restaurant.available() ? "Available" : "Unavailable";
-                default -> "";
-            };
-        }
-    }
-
-    private static final class OrdersTableModel extends AbstractTableModel {
-        private final String[] columns = {"ID", "Priority", "Item", "Restaurant", "Status", "Rider", "Delivery"};
-        private List<FoodOrder> orders = List.of();
-
-        void setOrders(List<FoodOrder> orders) {
-            this.orders = List.copyOf(orders);
-            fireTableDataChanged();
-        }
-
-        FoodOrder getOrder(int row) { return orders.get(row); }
-        @Override public int getRowCount() { return orders.size(); }
-        @Override public int getColumnCount() { return columns.length; }
-        @Override public String getColumnName(int column) { return columns[column]; }
-
-        @Override public Object getValueAt(int row, int column) {
-            FoodOrder order = orders.get(row);
-            return switch (column) {
-                case 0 -> order.getId();
-                case 1 -> order.isUrgent() ? "Urgent" : "Standard";
-                case 2 -> order.getItem();
-                case 3 -> order.getRestaurant().name();
-                case 4 -> order.getStatus();
-                case 5 -> order.getRider() == null ? "Unassigned" : order.getRider().getName();
-                case 6 -> order.getDeliveryLocation().toString();
-                default -> "";
-            };
-        }
-    }
-
-    private static final class RidersTableModel extends AbstractTableModel {
-        private final String[] columns = {"Rider", "Availability", "Location"};
-        private List<Rider> riders = List.of();
-
-        void setRiders(List<Rider> riders) {
-            this.riders = List.copyOf(riders);
-            fireTableDataChanged();
-        }
-
-        @Override public int getRowCount() { return riders.size(); }
-        @Override public int getColumnCount() { return columns.length; }
-        @Override public String getColumnName(int column) { return columns[column]; }
-
-        @Override public Object getValueAt(int row, int column) {
-            Rider rider = riders.get(row);
-            return switch (column) {
-                case 0 -> rider.getName();
-                case 1 -> rider.isAvailable() ? "Available" : "On delivery";
-                case 2 -> rider.getLocation();
-                default -> "";
-            };
-        }
-    }
-
-    public void show() {
-        frame.setVisible(true);
-    }
+    private static final class SearchField extends JPanel{private final JTextField field=new JTextField();SearchField(String placeholder){setLayout(new BorderLayout(6,0));setBackground(Color.WHITE);setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(220,220,220)),new EmptyBorder(5,12,5,10)));field.setBorder(null);field.setOpaque(false);field.putClientProperty("JTextField.placeholderText",placeholder);add(field,BorderLayout.CENTER);add(label("⌕",20,true,MUTED),BorderLayout.EAST);}String getText(){return field.getText();}void addDocumentListener(DocumentListener listener){field.getDocument().addDocumentListener(listener);}}
+    private static final class RoundedPanel extends JPanel{private final Color fill,border;private final int radius,thick;RoundedPanel(Color fill,int radius,Color border,int thick){this.fill=fill;this.radius=radius;this.border=border;this.thick=thick;setOpaque(false);}protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(fill);g.fill(new RoundRectangle2D.Float(0,0,getWidth()-1,getHeight()-1,radius*2,radius*2));if(border!=null){g.setColor(border);g.setStroke(new BasicStroke(thick));g.draw(new RoundRectangle2D.Float(thick/2f,thick/2f,getWidth()-thick-1,getHeight()-thick-1,radius*2,radius*2));}g.dispose();super.paintComponent(graphics);}}
+    private static final class ImagePlaceholder extends JComponent{private final int w,h,r;private final boolean circle;private BufferedImage image;ImagePlaceholder(int w,int h,int r,boolean circle,String path){this.w=w;this.h=h;this.r=r;this.circle=circle;setPreferredSize(new Dimension(w,h));setMinimumSize(new Dimension(w,h));setImage(path);}void setImage(String path){image=null;if(path!=null)try{if(path.startsWith("/")){try(InputStream in=getResource(path)){if(in!=null)image=ImageIO.read(in);}}else image=ImageIO.read(new File(path));}catch(Exception ignored){}repaint();}private InputStream getResource(String path){return getClass().getResourceAsStream(path);}
+        protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);Shape clip=circle?new Ellipse2D.Float(0,0,getWidth(),getHeight()):new RoundRectangle2D.Float(0,0,getWidth(),getHeight(),r*2,r*2);g.setClip(clip);if(image==null){g.setColor(new Color(229,229,229));g.fill(clip);g.setColor(new Color(160,160,160));int x=getWidth()/2,y=getHeight()/2;g.drawRoundRect(x-13,y-9,26,19,4,4);g.drawOval(x-5,y-5,10,10);g.drawLine(x-13,y+6,x-5,y+1);g.drawLine(x+5,y+2,x+13,y+8);}else{double s=Math.max((double)getWidth()/image.getWidth(),(double)getHeight()/image.getHeight());int dw=(int)(image.getWidth()*s),dh=(int)(image.getHeight()*s);g.drawImage(image,(getWidth()-dw)/2,(getHeight()-dh)/2,dw,dh,null);}g.dispose();}}
+    private static final class FoodPlace{final String name,cuisine,branch,cover;final List<FoodItem> items;FoodPlace(String n,String c,String b,String cover,List<FoodItem> i){name=n;cuisine=c;branch=b;this.cover=cover;items=i;}}
+    private static final class FoodItem{final String name,description,category,image;final double price;FoodItem(String n,String d,String c,double p,String image){name=n;description=d;category=c;price=p;this.image=image;}}
+    private static final class CartLine{final FoodItem item;int quantity;CartLine(FoodItem i,int q){item=i;quantity=q;}double total(){return item.price*quantity;}}
+    private record PastOrder(String restaurant,String items,double total){String status(){return "Placed";}}
+    private static final class Demo{static FoodItem f(String n,String d,String c,double p,String img){return new FoodItem(n,d,c,p,img);}static List<FoodPlace> menu(){return List.of(
+            new FoodPlace("Jollibee","Filipino · Chicken","Makati City","/images/jollibee/Popular/1 - pc. Chickenjoy Solo.jpg",List.of(f("1-pc Chickenjoy Solo","Crispylicious and juicylicious fried chicken","Chicken Joy",99,"/images/jollibee/Popular/1 - pc. Chickenjoy Solo.jpg"),f("Chickenjoy Family Box","Crispy chicken for everyone","Family Plan",399,"/images/jollibee/Popular/4 – pc. Chickenjoy Family Box Solo.jpg"),f("Yumburger"," langhap-sarap beef burger","Yum Burger",45,"/images/jollibee/Burgers/Yumburger Solo.jpg"),f("Jolly Spaghetti","Sweet-style sauce with hotdog","Jolly Spaghetti",65,"/images/jollibee/Jolly Spaghetti & Palabok/Jolly Spaghetti Solo.jpg"))),
+            new FoodPlace("McDonald's","American · Fast food","Quezon City","/images/mcdo/Chicken/",List.of(f("Big Mac","Two beef patties, special sauce","Burgers",179,"/images/mcdo/Chicken/"),f("McChicken","Crispy chicken sandwich","Chicken",145,"/images/mcdo/Chicken/"),f("World Famous Fries","Golden, crispy fries","Sides",79,"/images/mcdo/World Famous Fries/"),f("McSpaghetti","Classic Filipino-style pasta","Pasta",99,"/images/mcdo/Pasta and Rice Bowls/"))),
+            new FoodPlace("Mang Inasal","Filipino · Inasal","Pasig City","/images/mang inasal/Chicken Inasal/",List.of(f("Paa Large","Chicken inasal with rice","Chicken Inasal",149,"/images/mang inasal/Chicken Inasal/"),f("Pecho Large","Grilled chicken breast and wing","Chicken Inasal",169,"/images/mang inasal/Chicken Inasal/"),f("Pork BBQ","Grilled marinated pork skewers","Grilled Favorites",119,"/images/mang inasal/Grilled Favorites For Sharing/"),f("Halo-Halo","Shaved ice dessert with toppings","Dessert",79,"/images/mang inasal/Halo-Halo/"))));}}
 }
