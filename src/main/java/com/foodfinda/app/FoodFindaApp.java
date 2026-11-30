@@ -1,43 +1,47 @@
 package com.foodfinda.app;
 
 import com.foodfinda.data.DemoData;
-import com.foodfinda.data.Database;
-import com.foodfinda.data.RestaurantDAO;
 import com.foodfinda.models.FoodOrder;
 import com.foodfinda.models.Location;
 import com.foodfinda.models.OrderStatus;
 import com.foodfinda.models.Restaurant;
 import com.foodfinda.services.DeliveryService;
 import java.time.LocalDateTime;
-import java.nio.file.Path;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Scanner;
 
 public class FoodFindaApp {
-    private final RestaurantDAO restaurantDAO;
-    private final List<Restaurant> restaurants;
+    private final List<Restaurant> restaurants = DemoData.restaurants();
     private final DeliveryService delivery = new DeliveryService(DemoData.riders());
     private final Scanner input = new Scanner(System.in);
     private int nextOrderId = 1001;
 
-    public FoodFindaApp() {
-        RestaurantDAO initializedDAO;
-        List<Restaurant> loadedRestaurants;
-        try {
-            Database database = new Database(Path.of("foodfinda.db"));
-            database.initialize();
-            initializedDAO = new RestaurantDAO(database);
-            loadedRestaurants = initializedDAO.findAll();
-        } catch (SQLException exception) {
-            throw new IllegalStateException("Could not initialize the restaurant database", exception);
-        }
-        restaurantDAO = initializedDAO;
-        restaurants = loadedRestaurants;
+    public List<Restaurant> getRestaurants() { return List.copyOf(restaurants); }
+    public List<FoodOrder> getOrders() { return delivery.getOrders(); }
+    public List<com.foodfinda.models.Rider> getRiders() { return delivery.getRiders(); }
+
+    public FoodOrder placeOrder(String customer, Restaurant restaurant, String item,
+                                Location deliveryLocation, boolean urgent) {
+        if (customer == null || customer.isBlank()) throw new IllegalArgumentException("Customer name is required");
+        if (item == null || item.isBlank()) throw new IllegalArgumentException("Food item is required");
+        if (!restaurants.contains(restaurant)) throw new IllegalArgumentException("Choose a listed restaurant");
+        FoodOrder order = new FoodOrder(nextOrderId++, customer.trim(), restaurant, deliveryLocation,
+                item.trim(), urgent, LocalDateTime.now());
+        delivery.addOrder(order);
+        delivery.assignRider(order);
+        return order;
     }
 
-    public RestaurantDAO getRestaurantDAO() {
-        return restaurantDAO;
+    public boolean advanceOrder(int orderId) {
+        FoodOrder order = delivery.getOrders().stream().filter(value -> value.getId() == orderId).findFirst().orElse(null);
+        if (order == null) return false;
+        if (order.getRider() == null && order.getStatus() == OrderStatus.PLACED) delivery.assignRider(order);
+        return delivery.advance(orderId);
+    }
+
+    public List<Location> getRoute(int orderId) {
+        return delivery.getOrders().stream().filter(value -> value.getId() == orderId)
+                .findFirst().map(delivery::route).orElse(List.of());
     }
 
     public void run() {

@@ -1,13 +1,17 @@
 package com.foodfinda.ui;
 
 import com.foodfinda.app.FoodFindaApp;
+import com.foodfinda.models.FoodOrder;
 import com.foodfinda.models.Location;
 import com.foodfinda.models.Restaurant;
+import com.foodfinda.models.Rider;
 import com.foodfinda.services.RestaurantService;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JCheckBox;
+import javax.swing.JSpinner;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -18,7 +22,6 @@ import javax.swing.JTextField;
 import javax.swing.JTextArea;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingWorker;
 import javax.swing.SwingConstants;
 import javax.swing.table.AbstractTableModel;
 import java.awt.BorderLayout;
@@ -27,10 +30,8 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.concurrent.ExecutionException;
 
 /** Basic Swing dashboard for launching the FoodFinda simulator. */
 public final class MainWindow {
@@ -42,12 +43,21 @@ public final class MainWindow {
     private final JFrame frame = new JFrame("FoodFinda");
     private final JPanel pages = new JPanel(new CardLayout());
     private final RestaurantService restaurantService;
+    private final FoodFindaApp app;
+    private final RestaurantTableModel restaurantTableModel = new RestaurantTableModel();
+    private JLabel homeSummary;
+    private JLabel ordersSummary;
+    private JTable ordersTable;
+    private OrdersTableModel ordersTableModel;
+    private JTable ridersTable;
+    private RidersTableModel ridersTableModel;
     private Restaurant selectedRestaurant;
     private Consumer<Restaurant> restaurantSelectionHandler = restaurant -> { };
     private JButton selectedNav;
 
     public MainWindow(FoodFindaApp app) {
-        restaurantService = new RestaurantService(app.getRestaurantDAO());
+        this.app = app;
+        restaurantService = new RestaurantService(app.getRestaurants());
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setMinimumSize(new Dimension(760, 500));
         frame.setSize(980, 650);
@@ -59,9 +69,9 @@ public final class MainWindow {
 
         pages.setBackground(CANVAS);
         pages.add(createHomePage(app), "Home");
-        pages.add(createInfoPage("Your orders", "Orders", "Your active and recent orders will appear here."), "Orders");
+        pages.add(createOrdersPage(), "Orders");
         pages.add(createRestaurantsPage(), "Restaurants");
-        pages.add(createInfoPage("Make it yours", "Settings", "Account and app preferences will be available here."), "Settings");
+        pages.add(createSettingsPage(), "Settings");
         shell.add(pages, BorderLayout.CENTER);
 
         frame.setContentPane(shell);
@@ -124,12 +134,17 @@ public final class MainWindow {
             selectedNav = button;
             button.setBackground(new Color(231, 244, 237));
             button.setForeground(GREEN);
-            ((CardLayout) pages.getLayout()).show(pages, page);
+            showPage(page);
         });
         nav.add(button);
         if (page.equals("Home")) {
             button.doClick();
         }
+    }
+
+    private void showPage(String page) {
+        ((CardLayout) pages.getLayout()).show(pages, page);
+        if (page.equals("Orders")) refreshOperationalPanels();
     }
 
     private JPanel createHomePage(FoodFindaApp app) {
@@ -198,23 +213,24 @@ public final class MainWindow {
         launch.setBackground(GREEN);
         launch.setFocusPainted(false);
         launch.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
-        launch.addActionListener(event -> {
-            frame.setVisible(false);
-            Thread simulator = new Thread(() -> {
-                try {
-                    app.run();
-                } finally {
-                    javax.swing.SwingUtilities.invokeLater(() -> {
-                        frame.setVisible(true);
-                        frame.toFront();
-                    });
-                }
-            }, "foodfinda-console-simulator");
-            simulator.setDaemon(false);
-            simulator.start();
-        });
+        launch.setText("Browse restaurants");
+        launch.addActionListener(event -> showPage("Restaurants"));
         launchCard.add(launch, BorderLayout.EAST);
         center.add(launchCard, BorderLayout.CENTER);
+        JPanel summaryCard = new JPanel(new BorderLayout(8, 8));
+        summaryCard.setBackground(Color.WHITE);
+        summaryCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(231, 234, 231)),
+                BorderFactory.createEmptyBorder(18, 22, 18, 22)));
+        JLabel summaryTitle = new JLabel("Your activity");
+        summaryTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+        summaryTitle.setForeground(INK);
+        homeSummary = new JLabel();
+        homeSummary.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        homeSummary.setForeground(MUTED);
+        summaryCard.add(summaryTitle, BorderLayout.NORTH);
+        summaryCard.add(homeSummary, BorderLayout.CENTER);
+        center.add(summaryCard, BorderLayout.SOUTH);
         page.add(center, BorderLayout.CENTER);
         return page;
     }
@@ -246,6 +262,185 @@ public final class MainWindow {
         card.add(description, BorderLayout.NORTH);
         page.add(card, BorderLayout.CENTER);
         return page;
+    }
+
+    private JPanel createOrdersPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 14));
+        page.setBackground(CANVAS);
+        page.setBorder(BorderFactory.createEmptyBorder(28, 30, 24, 30));
+        JPanel header = createHeader("ORDER CENTER", "Orders");
+        page.add(header, BorderLayout.NORTH);
+
+        ordersTableModel = new OrdersTableModel();
+        ordersTable = createTable(ordersTableModel);
+        ordersSummary = new JLabel("No orders yet. Choose a restaurant to place your first order.");
+        ordersSummary.setForeground(MUTED);
+        ordersSummary.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+
+        ridersTableModel = new RidersTableModel();
+        ridersTable = createTable(ridersTableModel);
+        JPanel riderCard = new JPanel(new BorderLayout(0, 8));
+        riderCard.setBackground(Color.WHITE);
+        riderCard.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(231, 234, 231)),
+                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
+        JLabel ridersTitle = new JLabel("Delivery riders");
+        ridersTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        ridersTitle.setForeground(INK);
+        riderCard.add(ridersTitle, BorderLayout.NORTH);
+        riderCard.add(new JScrollPane(ridersTable), BorderLayout.CENTER);
+
+        JButton placeOrder = new JButton("Place order");
+        stylePrimaryButton(placeOrder);
+        JButton advanceOrder = new JButton("Advance selected order");
+        styleSmallButton(advanceOrder);
+        JButton refresh = new JButton("Refresh");
+        styleSmallButton(refresh);
+        JPanel actions = new JPanel(new GridLayout(1, 3, 8, 0));
+        actions.setOpaque(false);
+        actions.add(placeOrder);
+        actions.add(advanceOrder);
+        actions.add(refresh);
+        JPanel left = new JPanel(new BorderLayout(0, 10));
+        left.setOpaque(false);
+        left.add(ordersSummary, BorderLayout.NORTH);
+        left.add(new JScrollPane(ordersTable), BorderLayout.CENTER);
+        left.add(actions, BorderLayout.SOUTH);
+        JPanel split = new JPanel(new GridLayout(1, 2, 14, 0));
+        split.setOpaque(false);
+        split.add(left);
+        split.add(riderCard);
+        page.add(split, BorderLayout.CENTER);
+
+        placeOrder.addActionListener(event -> showPlaceOrderDialog());
+        advanceOrder.addActionListener(event -> advanceSelectedOrder());
+        refresh.addActionListener(event -> refreshOperationalPanels());
+        refreshOperationalPanels();
+        return page;
+    }
+
+    private void showPlaceOrderDialog() {
+        List<Restaurant> availableRestaurants = app.getRestaurants().stream().filter(Restaurant::available).toList();
+        if (availableRestaurants.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, "There are no available restaurants right now.",
+                    "No restaurants available", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JTextField customer = new JTextField(18);
+        JComboBox<Restaurant> restaurant = new JComboBox<>(availableRestaurants.toArray(Restaurant[]::new));
+        restaurant.setRenderer((list, value, index, selected, focus) -> {
+            JLabel label = new JLabel(value == null ? "" : value.name() + " · " + value.category());
+            label.setOpaque(true);
+            label.setBackground(selected ? list.getSelectionBackground() : list.getBackground());
+            label.setForeground(selected ? list.getSelectionForeground() : list.getForeground());
+            return label;
+        });
+        if (selectedRestaurant != null && selectedRestaurant.available()) restaurant.setSelectedItem(selectedRestaurant);
+        JTextField item = new JTextField(18);
+        JSpinner x = new JSpinner(new javax.swing.SpinnerNumberModel(0, -10000, 10000, 1));
+        JSpinner y = new JSpinner(new javax.swing.SpinnerNumberModel(0, -10000, 10000, 1));
+        JCheckBox urgent = new JCheckBox("Mark as urgent");
+        JPanel form = new JPanel(new GridLayout(0, 2, 10, 9));
+        form.add(new JLabel("Customer name")); form.add(customer);
+        form.add(new JLabel("Restaurant")); form.add(restaurant);
+        form.add(new JLabel("Food item")); form.add(item);
+        form.add(new JLabel("Delivery grid X")); form.add(x);
+        form.add(new JLabel("Delivery grid Y")); form.add(y);
+        form.add(new JLabel("Priority")); form.add(urgent);
+        while (JOptionPane.showConfirmDialog(frame, form, "Place food order", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            if (customer.getText().isBlank() || item.getText().isBlank()) {
+                JOptionPane.showMessageDialog(frame, "Enter both the customer name and food item.",
+                        "Missing information", JOptionPane.WARNING_MESSAGE);
+                continue;
+            }
+            FoodOrder order = app.placeOrder(customer.getText(), (Restaurant) restaurant.getSelectedItem(), item.getText(),
+                    new Location((Integer) x.getValue(), (Integer) y.getValue()), urgent.isSelected());
+            String rider = order.getRider() == null ? "No rider is available; the order is queued."
+                    : "Assigned rider " + order.getRider().getName() + ". Route: " + app.getRoute(order.getId());
+            refreshOperationalPanels();
+            showPage("Orders");
+            JOptionPane.showMessageDialog(frame, "Order #" + order.getId() + " placed.\n" + rider,
+                    "Order placed", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+    }
+
+    private void advanceSelectedOrder() {
+        int selected = ordersTable.getSelectedRow();
+        if (selected < 0) {
+            JOptionPane.showMessageDialog(frame, "Select an order first.", "No order selected", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        FoodOrder order = ordersTableModel.getOrder(ordersTable.convertRowIndexToModel(selected));
+        if (!app.advanceOrder(order.getId())) {
+            JOptionPane.showMessageDialog(frame, "This order cannot advance until a rider is available.",
+                    "Delivery not advanced", JOptionPane.WARNING_MESSAGE);
+            refreshOperationalPanels();
+            return;
+        }
+        refreshOperationalPanels();
+        JOptionPane.showMessageDialog(frame, "Order #" + order.getId() + " is now " + order.getStatus() + ".",
+                "Delivery updated", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void refreshOperationalPanels() {
+        if (ordersTableModel != null) ordersTableModel.setOrders(app.getOrders());
+        if (ridersTableModel != null) ridersTableModel.setRiders(app.getRiders());
+        if (ordersSummary != null) ordersSummary.setText(app.getOrders().isEmpty()
+                ? "No orders yet. Choose a restaurant to place your first order."
+                : app.getOrders().size() + " order(s). Urgent orders appear first.");
+        if (homeSummary != null) homeSummary.setText("Orders: " + app.getOrders().size()
+                + "  ·  Available riders: " + app.getRiders().stream().filter(Rider::isAvailable).count()
+                + " of " + app.getRiders().size());
+    }
+
+    private JPanel createSettingsPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 16));
+        page.setBackground(CANVAS);
+        page.setBorder(BorderFactory.createEmptyBorder(32, 36, 28, 36));
+        page.add(createHeader("PREFERENCES", "Settings"), BorderLayout.NORTH);
+        JPanel card = new JPanel(new GridLayout(0, 1, 0, 12));
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(231, 234, 231)),
+                BorderFactory.createEmptyBorder(22, 24, 22, 24)));
+        JLabel heading = new JLabel("Simulator preferences");
+        heading.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+        heading.setForeground(INK);
+        JCheckBox confirmActions = new JCheckBox("Show a confirmation after order and delivery updates", true);
+        confirmActions.setOpaque(false);
+        JLabel info = new JLabel("Orders and rider availability are kept for this app session.");
+        info.setForeground(MUTED);
+        card.add(heading);
+        card.add(confirmActions);
+        card.add(info);
+        page.add(card, BorderLayout.CENTER);
+        return page;
+    }
+
+    private JPanel createHeader(String eyebrowText, String titleText) {
+        JLabel eyebrow = new JLabel(eyebrowText);
+        eyebrow.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+        eyebrow.setForeground(GREEN);
+        JLabel title = new JLabel(titleText);
+        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 27));
+        title.setForeground(INK);
+        JPanel header = new JPanel(new GridLayout(0, 1, 0, 7));
+        header.setOpaque(false);
+        header.add(eyebrow);
+        header.add(title);
+        return header;
+    }
+
+    private JTable createTable(javax.swing.table.TableModel model) {
+        JTable table = new JTable(model);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.setRowHeight(29);
+        table.setFillsViewportHeight(true);
+        table.setAutoCreateRowSorter(true);
+        table.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        table.getTableHeader().setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        table.getTableHeader().setReorderingAllowed(false);
+        return table;
     }
 
     private JPanel createRestaurantsPage() {
@@ -283,7 +478,7 @@ public final class MainWindow {
         options.add(availabilityFilter);
         filters.add(options, BorderLayout.EAST);
 
-        RestaurantTableModel tableModel = new RestaurantTableModel();
+        RestaurantTableModel tableModel = restaurantTableModel;
         JTable table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(32);
@@ -349,20 +544,22 @@ public final class MainWindow {
                 return;
             }
             selectedRestaurant = tableModel.getRestaurant(table.convertRowIndexToModel(selectedRow));
-            detail.setText("<html><b>" + escapeHtml(selectedRestaurant.name()) + "</b> · "
-                    + escapeHtml(selectedRestaurant.category()) + " · "
-                    + escapeHtml(selectedRestaurant.address()) + " · ★ "
-                    + String.format("%.1f", selectedRestaurant.rating()) + " · "
+            detail.setText("<html><b>" + escapeHtml(selectedRestaurant.name()) + "</b> | "
+                    + escapeHtml(selectedRestaurant.category()) + " | "
+                    + escapeHtml(selectedRestaurant.address()) + " | Rating "
+                    + String.format("%.1f", selectedRestaurant.rating()) + " | "
                     + (selectedRestaurant.available() ? "Available" : "Unavailable") + "</html>");
-            chooseButton.setEnabled(selectedRestaurant.available());
+            chooseButton.setEnabled(true);
         });
         chooseButton.addActionListener(event -> {
             if (selectedRestaurant != null) {
                 restaurantSelectionHandler.accept(selectedRestaurant);
-                JOptionPane.showMessageDialog(frame,
-                        "Selected: " + selectedRestaurant.name() + "\nRestaurant ID: " + selectedRestaurant.id()
-                                + "\n\nRestaurant details are ready for the Food Menu feature.",
-                        "Restaurant selected", JOptionPane.INFORMATION_MESSAGE);
+                if (!selectedRestaurant.available()) {
+                    JOptionPane.showMessageDialog(frame, selectedRestaurant.name() + " is currently unavailable.",
+                            "Restaurant unavailable", JOptionPane.INFORMATION_MESSAGE);
+                    return;
+                }
+                showPlaceOrderDialog();
             }
         });
         refresh.run();
@@ -379,48 +576,27 @@ public final class MainWindow {
             default -> RestaurantService.Availability.ANY;
         };
         status.setText("Loading restaurants...");
-        progress.setVisible(true);
+        progress.setVisible(false);
         chooseButton.setEnabled(false);
-        new SwingWorker<RestaurantResults, Void>() {
-            @Override
-            protected RestaurantResults doInBackground() throws SQLException {
-                return new RestaurantResults(restaurantService.browse(name, category, availability),
-                        restaurantService.getCategories());
-            }
-
-            @Override
-            protected void done() {
-                progress.setVisible(false);
-                try {
-                    RestaurantResults results = get();
-                    String selectedCategory = (String) categoryFilter.getSelectedItem();
-                    updatingCategories[0] = true;
-                    categoryFilter.removeAllItems();
-                    categoryFilter.addItem("All categories");
-                    results.categories().forEach(categoryFilter::addItem);
-                    categoryFilter.setSelectedItem(results.categories().contains(selectedCategory)
-                            ? selectedCategory : "All categories");
-                    tableModel.setRestaurants(results.restaurants());
-                    selectedRestaurant = null;
-                    detail.setText("Select a restaurant to view its details.");
-                    status.setText(results.restaurants().size() + " restaurant(s) found");
-                    if (results.restaurants().isEmpty()) status.setText("No restaurants match these filters.");
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    showDatabaseError(exception, status);
-                } catch (ExecutionException exception) {
-                    showDatabaseError(exception.getCause(), status);
-                } finally {
-                    updatingCategories[0] = false;
-                }
-            }
-        }.execute();
-    }
-
-    private void showDatabaseError(Throwable error, JLabel status) {
-        status.setText("Could not load restaurants. Check the database and try again.");
-        JOptionPane.showMessageDialog(frame, "Restaurant data could not be loaded:\n" + error.getMessage(),
-                "Database error", JOptionPane.ERROR_MESSAGE);
+        List<Restaurant> matches = restaurantService.browse(name, category, availability);
+        List<String> categories = restaurantService.getCategories();
+        RestaurantResults results = new RestaurantResults(matches, categories);
+        String selectedCategory = (String) categoryFilter.getSelectedItem();
+        updatingCategories[0] = true;
+        try {
+            categoryFilter.removeAllItems();
+            categoryFilter.addItem("All categories");
+            results.categories().forEach(categoryFilter::addItem);
+            categoryFilter.setSelectedItem(results.categories().contains(selectedCategory)
+                    ? selectedCategory : "All categories");
+        } finally {
+            updatingCategories[0] = false;
+        }
+        tableModel.setRestaurants(results.restaurants());
+        selectedRestaurant = null;
+        detail.setText("Select a restaurant to view its details.");
+        status.setText(results.restaurants().size() + " restaurant(s) found");
+        if (results.restaurants().isEmpty()) status.setText("No restaurants match these filters.");
     }
 
     private static void styleSmallButton(JButton button) {
@@ -465,6 +641,59 @@ public final class MainWindow {
                 case 1 -> restaurant.category();
                 case 2 -> String.format("★ %.1f", restaurant.rating());
                 case 3 -> restaurant.available() ? "Available" : "Unavailable";
+                default -> "";
+            };
+        }
+    }
+
+    private static final class OrdersTableModel extends AbstractTableModel {
+        private final String[] columns = {"ID", "Priority", "Item", "Restaurant", "Status", "Rider", "Delivery"};
+        private List<FoodOrder> orders = List.of();
+
+        void setOrders(List<FoodOrder> orders) {
+            this.orders = List.copyOf(orders);
+            fireTableDataChanged();
+        }
+
+        FoodOrder getOrder(int row) { return orders.get(row); }
+        @Override public int getRowCount() { return orders.size(); }
+        @Override public int getColumnCount() { return columns.length; }
+        @Override public String getColumnName(int column) { return columns[column]; }
+
+        @Override public Object getValueAt(int row, int column) {
+            FoodOrder order = orders.get(row);
+            return switch (column) {
+                case 0 -> order.getId();
+                case 1 -> order.isUrgent() ? "Urgent" : "Standard";
+                case 2 -> order.getItem();
+                case 3 -> order.getRestaurant().name();
+                case 4 -> order.getStatus();
+                case 5 -> order.getRider() == null ? "Unassigned" : order.getRider().getName();
+                case 6 -> order.getDeliveryLocation().toString();
+                default -> "";
+            };
+        }
+    }
+
+    private static final class RidersTableModel extends AbstractTableModel {
+        private final String[] columns = {"Rider", "Availability", "Location"};
+        private List<Rider> riders = List.of();
+
+        void setRiders(List<Rider> riders) {
+            this.riders = List.copyOf(riders);
+            fireTableDataChanged();
+        }
+
+        @Override public int getRowCount() { return riders.size(); }
+        @Override public int getColumnCount() { return columns.length; }
+        @Override public String getColumnName(int column) { return columns[column]; }
+
+        @Override public Object getValueAt(int row, int column) {
+            Rider rider = riders.get(row);
+            return switch (column) {
+                case 0 -> rider.getName();
+                case 1 -> rider.isAvailable() ? "Available" : "On delivery";
+                case 2 -> rider.getLocation();
                 default -> "";
             };
         }
