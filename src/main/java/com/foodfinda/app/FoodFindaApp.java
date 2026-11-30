@@ -1,20 +1,44 @@
 package com.foodfinda.app;
 
 import com.foodfinda.data.DemoData;
+import com.foodfinda.data.Database;
+import com.foodfinda.data.RestaurantDAO;
 import com.foodfinda.models.FoodOrder;
 import com.foodfinda.models.Location;
 import com.foodfinda.models.OrderStatus;
 import com.foodfinda.models.Restaurant;
 import com.foodfinda.services.DeliveryService;
 import java.time.LocalDateTime;
+import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Scanner;
 
 public class FoodFindaApp {
-    private final List<Restaurant> restaurants = DemoData.restaurants();
+    private final RestaurantDAO restaurantDAO;
+    private final List<Restaurant> restaurants;
     private final DeliveryService delivery = new DeliveryService(DemoData.riders());
     private final Scanner input = new Scanner(System.in);
     private int nextOrderId = 1001;
+
+    public FoodFindaApp() {
+        RestaurantDAO initializedDAO;
+        List<Restaurant> loadedRestaurants;
+        try {
+            Database database = new Database(Path.of("foodfinda.db"));
+            database.initialize();
+            initializedDAO = new RestaurantDAO(database);
+            loadedRestaurants = initializedDAO.findAll();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not initialize the restaurant database", exception);
+        }
+        restaurantDAO = initializedDAO;
+        restaurants = loadedRestaurants;
+    }
+
+    public RestaurantDAO getRestaurantDAO() {
+        return restaurantDAO;
+    }
 
     public void run() {
         System.out.println("=== FoodFinda: Food Delivery Simulator ===");
