@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $sourceRoot = Join-Path $projectRoot 'src/main/java'
+$resourceRoot = Join-Path $projectRoot 'src/main/resources'
 $outputDirectory = Join-Path $projectRoot 'target/classes'
 $dependencyDirectory = Join-Path $projectRoot 'target/dependency'
 $flatLafVersion = '3.8'
@@ -52,9 +53,13 @@ if ($sources.Count -eq 0) {
 }
 
 "$flatLafJar;$sqliteJar" | Set-Content -Path (Join-Path $dependencyDirectory 'classpath.txt') -NoNewline
-& javac -cp "$flatLafJar;$sqliteJar" -d $outputDirectory @sources
+& javac -encoding UTF-8 -cp "$flatLafJar;$sqliteJar" -d $outputDirectory @sources
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
+}
+
+if (Test-Path $resourceRoot) {
+    Copy-Item -Path (Join-Path $resourceRoot '*') -Destination $outputDirectory -Recurse -Force
 }
 
 & java -cp "$outputDirectory;$flatLafJar;$sqliteJar" com.foodfinda.Main

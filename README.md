@@ -31,7 +31,7 @@ mvn compile exec:java
 
 ## Using the app
 
-The Swing dashboard lets you browse restaurants, build a cart, check out, inspect orders, and simulate delivery on a fixed 20 by 14 grid. On the Map page, choose a valid drop-off cell and use Start, Pause, Step, Reset, and the speed selector to control rider movement. Routes avoid buildings and account for slow roads.
+The Swing dashboard supports restaurant search and category filtering, restaurant menus, a single-restaurant cart, editable checkout details, payment and urgency metadata, and in-memory order tracking. After checkout, use Orders → Track on map to watch the deterministic rider simulation; the separate Map page also supports manual order placement and simulation controls. The console prototype keeps its original Manhattan-routing workflow.
 
 The console prototype's interactive menu lets you:
 
@@ -63,7 +63,7 @@ Food-Finda/
 
 ## Notes
 
-- Orders and rider state exist only in memory and reset when the app exits.
+- Cart, customer checkout details, and map orders exist only in memory and reset when the app exits.
 - The grid is a simple simulation; routes do not account for streets or obstacles.
 - The app does not process payments or connect to a real delivery service.
 - The Swing map simulation is in-memory and does not connect to a real map or delivery service.
