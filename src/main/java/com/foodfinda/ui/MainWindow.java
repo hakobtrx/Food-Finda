@@ -1,6 +1,5 @@
 package com.foodfinda.ui;
 
-import com.formdev.flatlaf.FlatLightLaf;
 import com.foodfinda.map.MapSimulation;
 import com.foodfinda.models.Location;
 
@@ -36,7 +35,8 @@ public final class MainWindow {
     private JLabel cartCount;
     private JPanel menuRows;
     private boolean collapsed;
-    private boolean dark;
+    private DeliveryMapPanel deliveryMapPanel;
+    private JLabel mapStatus;
     private String payment = "Cash on delivery";
     private final MapSimulation mapSimulation = new MapSimulation();
     private static final Color YELLOW = new Color(253,203,65), LIGHT_YELLOW = new Color(255,244,184),
@@ -44,8 +44,6 @@ public final class MainWindow {
             MUTED = new Color(107,107,107), RED = new Color(255,0,0);
 
     public MainWindow(Object ignoredExistingApp) {
-        FlatLightLaf.setup();
-        UIManager.put("defaultFont", new Font("Poppins", Font.PLAIN, 13));
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setMinimumSize(new Dimension(1280,720));
         frame.setSize(1440,900); frame.setLocationRelativeTo(null);
@@ -153,8 +151,9 @@ public final class MainWindow {
         JPanel heading=new JPanel(); heading.setOpaque(false); heading.setLayout(new BoxLayout(heading,BoxLayout.Y_AXIS));
         heading.add(label("Delivery map",20,true,INK)); heading.add(label("Live grid delivery simulation",13,false,MUTED));
         header.add(heading,BorderLayout.WEST);
+        RoundedPanel status=new RoundedPanel(LIGHT_YELLOW,16,null,0);status.setBorder(new EmptyBorder(7,12,7,12));mapStatus=label("Paused · Tick 0",12,true,INK);status.add(mapStatus);header.add(status,BorderLayout.EAST);
         mapCard.add(header,BorderLayout.NORTH);
-        DeliveryMapPanel mapPanel=new DeliveryMapPanel(mapSimulation); mapPanel.setPreferredSize(new Dimension(900,570)); mapCard.add(mapPanel,BorderLayout.CENTER);
+        deliveryMapPanel=new DeliveryMapPanel(mapSimulation);deliveryMapPanel.addStateListener(()->mapStatus.setText((deliveryMapPanel.isRunning()?"Running":"Paused")+" · Tick "+deliveryMapPanel.tickCount()));mapCard.add(deliveryMapPanel,BorderLayout.CENTER);
         content.add(mapCard,BorderLayout.CENTER);
         p.add(content,BorderLayout.CENTER); return p;
     }
@@ -193,13 +192,12 @@ public final class MainWindow {
     private JPanel buildOrders(){JPanel p=page("Orders",false);JPanel list=new JPanel();list.setOpaque(false);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));p.add(scroll(list),BorderLayout.CENTER);ordersPanel=list;refreshOrders();return p;}
     private JPanel ordersPanel;
     private void refreshOrders(){if(ordersPanel==null)return;ordersPanel.removeAll();if(orders.isEmpty()){JLabel empty=label("No orders yet",24,true,INK);empty.setAlignmentX(Component.CENTER_ALIGNMENT);ordersPanel.add(Box.createVerticalStrut(130));ordersPanel.add(empty);JButton browse=roundButton("Browse restaurants",YELLOW,14,48,220);browse.setAlignmentX(Component.CENTER_ALIGNMENT);browse.addActionListener(e->showPage("Restaurants"));ordersPanel.add(Box.createVerticalStrut(18));ordersPanel.add(browse);}else for(PastOrder o:orders){RoundedPanel c=new RoundedPanel(Color.WHITE,10,null,0);c.setLayout(new BoxLayout(c,BoxLayout.Y_AXIS));c.setBorder(new EmptyBorder(17,18,17,18));c.add(label(o.restaurant,18,true,INK));c.add(label(o.items,13,false,MUTED));String liveStatus=mapSimulation.statusOf(o.mapOrderId).orElse("Placed");c.add(label(money(o.total)+"  ·  "+liveStatus,15,true,INK));ordersPanel.add(c);ordersPanel.add(Box.createVerticalStrut(12));}ordersPanel.revalidate();ordersPanel.repaint();}
-    private JPanel buildSettings(){JPanel p=new JPanel(new BorderLayout());p.setBackground(YELLOW);p.setBorder(new EmptyBorder(28,28,28,28));JPanel inner=new JPanel();inner.setBackground(Color.WHITE);inner.setBorder(new EmptyBorder(22,24,22,24));inner.setLayout(new BoxLayout(inner,BoxLayout.Y_AXIS));inner.add(label("Settings",26,true,INK));inner.add(Box.createVerticalStrut(12));inner.add(settingsCard("Your Account","Alex Morgan   Â·   alex@example.com","Change Photo     Change Password"));inner.add(settingsCard("Order Settings","Manage your payment methods","Delivery Preferences"));inner.add(settingsCard("Notification","Notifications", "Toggle"));JPanel appearance=settingsCard("Appearance","Light Mode","Dark Mode");JToggleButton mode=new JToggleButton("Dark Mode");mode.setSelected(dark);mode.addActionListener(e->{dark=mode.isSelected();updateTheme();});appearance.add(mode);inner.add(appearance);p.add(scroll(inner),BorderLayout.CENTER);return p;}
+    private JPanel buildSettings(){JPanel p=new JPanel(new BorderLayout());p.setBackground(YELLOW);p.setBorder(new EmptyBorder(28,28,28,28));JPanel inner=new JPanel();inner.setBackground(Color.WHITE);inner.setBorder(new EmptyBorder(22,24,22,24));inner.setLayout(new BoxLayout(inner,BoxLayout.Y_AXIS));inner.add(label("Settings",26,true,INK));inner.add(Box.createVerticalStrut(12));inner.add(settingsCard("Your Account","Alex Morgan   Â·   alex@example.com","Change Photo     Change Password"));inner.add(settingsCard("Order Settings","Manage your payment methods","Delivery Preferences"));inner.add(settingsCard("Notification","Notifications", "Toggle"));inner.add(settingsCard("Appearance","Light theme (FlatLaf)","A clear, consistent light theme across FoodFinda."));p.add(scroll(inner),BorderLayout.CENTER);return p;}
     private JPanel settingsCard(String title,String a,String b){RoundedPanel c=new RoundedPanel(LIGHT_YELLOW,12,null,0);c.setLayout(new BoxLayout(c,BoxLayout.Y_AXIS));c.setBorder(new EmptyBorder(16,18,16,18));c.add(label(title,18,true,INK));c.add(Box.createVerticalStrut(8));c.add(label(a,14,false,INK));c.add(label(b,14,false,INK));c.setMaximumSize(new Dimension(Integer.MAX_VALUE,125));return c;}
 
     private void showItemDialog(FoodItem item){JDialog d=new JDialog(frame,true);d.setUndecorated(true);RoundedPanel content=new RoundedPanel(Color.WHITE,18,null,0);content.setLayout(new BorderLayout(0,12));content.setBorder(new EmptyBorder(12,12,18,12));JPanel hero=new JPanel(new BorderLayout());hero.setBackground(YELLOW);hero.add(new ImagePlaceholder(360,205,14,false,item.image),BorderLayout.CENTER);JButton close=textButton("Ã—",25,true);close.addActionListener(e->d.dispose());hero.add(close,BorderLayout.EAST);content.add(hero,BorderLayout.NORTH);JPanel mid=new JPanel();mid.setOpaque(false);mid.setLayout(new BoxLayout(mid,BoxLayout.Y_AXIS));mid.add(label(item.name,23,true,INK));mid.add(label(money(item.price),16,true,INK));JSpinner qty=new JSpinner(new SpinnerNumberModel(1,1,99,1));qty.setMaximumSize(new Dimension(100,38));mid.add(Box.createVerticalStrut(10));mid.add(qty);content.add(mid,BorderLayout.CENTER);JButton add=roundButton("Add to Cart",YELLOW,15,48,0);add.addActionListener(e->{CartLine existing=cart.stream().filter(x->x.item==item).findFirst().orElse(null);if(existing==null)cart.add(new CartLine(item,(Integer)qty.getValue()));else existing.quantity+=(Integer)qty.getValue();d.dispose();});content.add(add,BorderLayout.SOUTH);d.setContentPane(content);d.setSize(400,440);d.setLocationRelativeTo(frame);d.setVisible(true);}
     private void showCart(){JDialog d=new JDialog(frame,true);d.setTitle("All orders");JPanel body=new JPanel();body.setBorder(new EmptyBorder(18,20,18,20));body.setLayout(new BoxLayout(body,BoxLayout.Y_AXIS));JPanel title=new JPanel(new BorderLayout());title.add(label("All orders",22,true,INK));JButton close=textButton("Ã—",22,true);close.addActionListener(e->d.dispose());title.add(close,BorderLayout.EAST);body.add(title);if(cart.isEmpty())body.add(label("Your cart is empty.",14,false,MUTED));for(CartLine line:new ArrayList<>(cart)){JPanel row=new JPanel(new BorderLayout(12,0));row.setBorder(new EmptyBorder(10,0,10,0));row.add(new ImagePlaceholder(60,54,8,false,line.item.image),BorderLayout.WEST);row.add(label(line.quantity+"x  "+line.item.name+"    "+money(line.total()),14,true,INK));JButton remove=textButton("Remove",12,false);remove.setForeground(RED);remove.addActionListener(e->{cart.remove(line);d.dispose();showCart();});row.add(remove,BorderLayout.EAST);body.add(row);}body.add(Box.createVerticalStrut(12));body.add(label("Subtotal                       "+money(subtotal()),16,true,INK));JButton checkout=roundButton("Go to checkout",YELLOW,14,46,0);checkout.addActionListener(e->{d.dispose();showPage("Checkout");});body.add(checkout);d.setContentPane(body);d.setSize(430,540);d.setLocationRelativeTo(frame);d.setVisible(true);}
     private void placeOrder(){if(cart.isEmpty()){JOptionPane.showMessageDialog(frame,"Add an item before placing your order.");return;}String names=cart.stream().map(x->x.quantity+"x "+x.item.name).reduce((a,b)->a+", "+b).orElse("");try{Location dropoff=mapSimulation.nextValidDropoff(selected.name);com.foodfinda.models.FoodOrder mapOrder=mapSimulation.placeOrder(selected.name,names,dropoff,false);orders.add(new PastOrder(selected.name,names,subtotal()+50,mapOrder.getId()));cart.clear();refreshOrders();showPage("Map");}catch(RuntimeException ex){JOptionPane.showMessageDialog(frame,ex.getMessage(),"Could not place order",JOptionPane.ERROR_MESSAGE);}}
-    private void updateTheme(){Color bg=dark?new Color(45,45,45):MAIN;pages.setBackground(bg);for(Component c:pages.getComponents())if(c instanceof JPanel j)j.setBackground(bg);frame.repaint();}
 
     private static JPanel scroll(JComponent c){JScrollPane s=new JScrollPane(c);s.setBorder(null);s.getViewport().setBackground(MAIN);s.getVerticalScrollBar().setUnitIncrement(18);s.getVerticalScrollBar().setPreferredSize(new Dimension(8,0));JPanel wrap=new JPanel(new BorderLayout());wrap.setOpaque(false);wrap.add(s);return wrap;}
     private static JLabel label(String text,int size,boolean bold,Color color){JLabel l=new JLabel(text);l.setFont(font(size,bold));l.setForeground(color);return l;}
@@ -214,34 +212,6 @@ public final class MainWindow {
     private static DocumentListener doc(Runnable r){return new DocumentListener(){public void insertUpdate(DocumentEvent e){r.run();}public void removeUpdate(DocumentEvent e){r.run();}public void changedUpdate(DocumentEvent e){r.run();}};}
 
     private static final class SearchField extends JPanel{private final JTextField field=new JTextField();SearchField(String placeholder){setLayout(new BorderLayout(6,0));setBackground(Color.WHITE);setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(220,220,220)),new EmptyBorder(5,12,5,10)));field.setBorder(null);field.setOpaque(false);field.putClientProperty("JTextField.placeholderText",placeholder);add(field,BorderLayout.CENTER);add(label("âŒ•",20,true,MUTED),BorderLayout.EAST);}String getText(){return field.getText();}void addDocumentListener(DocumentListener listener){field.getDocument().addDocumentListener(listener);}}
-    private static final class MapCanvas extends JPanel {
-        private String location;
-        private String style;
-        MapCanvas(String location,String style){this.location=location;this.style=style;setOpaque(true);}
-        void setLocationText(String value){location=value;repaint();}
-        void setMapStyle(String value){style=value;repaint();}
-        @Override protected void paintComponent(Graphics graphics){
-            super.paintComponent(graphics);Graphics2D g=(Graphics2D)graphics.create();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            Color background=switch(style){case "Satellite"->new Color(48,76,67);case "Light"->new Color(250,250,247);default->new Color(233,239,230);};
-            Color roads=switch(style){case "Satellite"->new Color(173,185,155);case "Light"->new Color(224,224,218);default->Color.WHITE;};
-            Color blocks=switch(style){case "Satellite"->new Color(60,94,77);case "Light"->new Color(241,240,231);default->new Color(218,231,211);};
-            g.setColor(background);g.fillRect(0,0,getWidth(),getHeight());
-            // Parks and blocks give the dashboard a readable map preview without a network dependency.
-            g.setColor(blocks);g.fillRoundRect(30,34,Math.max(100,getWidth()/5),Math.max(70,getHeight()/4),22,22);
-            g.fillRoundRect(getWidth()/2+45,26,Math.max(120,getWidth()/4),Math.max(70,getHeight()/5),22,22);
-            g.fillRoundRect(45,getHeight()/2+35,Math.max(140,getWidth()/4),Math.max(75,getHeight()/4),22,22);
-            g.fillRoundRect(getWidth()/2+90,getHeight()/2+25,Math.max(100,getWidth()/4),Math.max(70,getHeight()/4),22,22);
-            g.setStroke(new BasicStroke(13,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.setColor(roads);
-            g.drawLine(-20,getHeight()/3,getWidth()+20,getHeight()/3+38);g.drawLine(-20,getHeight()*2/3,getWidth()+20,getHeight()*2/3-28);
-            g.drawLine(getWidth()/3,-20,getWidth()/3+44,getHeight()+20);g.drawLine(getWidth()*2/3,-20,getWidth()*2/3-30,getHeight()+20);
-            g.setStroke(new BasicStroke(3));g.setColor(new Color(213,183,99));g.drawLine(-20,getHeight()/2,getWidth()+20,getHeight()/2+18);
-            int x=getWidth()/2,y=getHeight()/2;g.setColor(new Color(232,78,63));g.fillOval(x-16,y-16,32,32);g.setColor(Color.WHITE);g.fillOval(x-6,y-6,12,12);
-            g.setColor(style.equals("Satellite")?Color.WHITE:INK);g.setFont(font(14,true));g.drawString(location,x+23,y-10);
-            g.setColor(style.equals("Satellite")?new Color(240,240,240):MUTED);g.setFont(font(12,false));g.drawString("Map preview  Â·  "+style,18,getHeight()-18);
-            g.dispose();
-        }
-    }
     private static final class RoundedPanel extends JPanel{private final Color fill,border;private final int radius,thick;RoundedPanel(Color fill,int radius,Color border,int thick){this.fill=fill;this.radius=radius;this.border=border;this.thick=thick;setOpaque(false);}protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(fill);g.fill(new RoundRectangle2D.Float(0,0,getWidth()-1,getHeight()-1,radius*2,radius*2));if(border!=null){g.setColor(border);g.setStroke(new BasicStroke(thick));g.draw(new RoundRectangle2D.Float(thick/2f,thick/2f,getWidth()-thick-1,getHeight()-thick-1,radius*2,radius*2));}g.dispose();super.paintComponent(graphics);}}
     private static final class ImagePlaceholder extends JComponent{private final int w,h,r;private final boolean circle;private BufferedImage image;ImagePlaceholder(int w,int h,int r,boolean circle,String path){this.w=w;this.h=h;this.r=r;this.circle=circle;setPreferredSize(new Dimension(w,h));setMinimumSize(new Dimension(w,h));setImage(path);}void setImage(String path){image=null;if(path!=null)try{if(path.startsWith("/")){try(InputStream in=getResource(path)){if(in!=null)image=ImageIO.read(in);}}else image=ImageIO.read(new File(path));}catch(Exception ignored){}repaint();}private InputStream getResource(String path){return getClass().getResourceAsStream(path);}
         protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);Shape clip=circle?new Ellipse2D.Float(0,0,getWidth(),getHeight()):new RoundRectangle2D.Float(0,0,getWidth(),getHeight(),r*2,r*2);g.setClip(clip);if(image==null){g.setColor(new Color(229,229,229));g.fill(clip);g.setColor(new Color(160,160,160));int x=getWidth()/2,y=getHeight()/2;g.drawRoundRect(x-13,y-9,26,19,4,4);g.drawOval(x-5,y-5,10,10);g.drawLine(x-13,y+6,x-5,y+1);g.drawLine(x+5,y+2,x+13,y+8);}else{double s=Math.max((double)getWidth()/image.getWidth(),(double)getHeight()/image.getHeight());int dw=(int)(image.getWidth()*s),dh=(int)(image.getHeight()*s);g.drawImage(image,(getWidth()-dw)/2,(getHeight()-dh)/2,dw,dh,null);}g.dispose();}}
@@ -254,4 +224,3 @@ public final class MainWindow {
             new FoodPlace("McDonald's","American Â· Fast food","Quezon City","/images/mcdo/Chicken/",List.of(f("Big Mac","Two beef patties, special sauce","Burgers",179,"/images/mcdo/Chicken/"),f("McChicken","Crispy chicken sandwich","Chicken",145,"/images/mcdo/Chicken/"),f("World Famous Fries","Golden, crispy fries","Sides",79,"/images/mcdo/World Famous Fries/"),f("McSpaghetti","Classic Filipino-style pasta","Pasta",99,"/images/mcdo/Pasta and Rice Bowls/"))),
             new FoodPlace("Mang Inasal","Filipino Â· Inasal","Pasig City","/images/mang inasal/Chicken Inasal/",List.of(f("Paa Large","Chicken inasal with rice","Chicken Inasal",149,"/images/mang inasal/Chicken Inasal/"),f("Pecho Large","Grilled chicken breast and wing","Chicken Inasal",169,"/images/mang inasal/Chicken Inasal/"),f("Pork BBQ","Grilled marinated pork skewers","Grilled Favorites",119,"/images/mang inasal/Grilled Favorites For Sharing/"),f("Halo-Halo","Shaved ice dessert with toppings","Dessert",79,"/images/mang inasal/Halo-Halo/"))));}}
 }
-
