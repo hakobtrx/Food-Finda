@@ -1,0 +1,20 @@
+package com.foodfinda.map;
+
+import com.foodfinda.models.*;
+import java.util.List;
+
+public final class RiderAgent {
+    public enum Phase { IDLE, TO_RESTAURANT, WAITING_PICKUP, TO_CUSTOMER }
+    private final Rider rider;
+    Phase phase=Phase.IDLE;
+    FoodOrder currentOrder;
+    List<Location> path=List.of();
+    int pathIndex;
+    Location previousLocation;
+    long moveStartedNanos;
+    boolean available=true;
+    RiderAgent(Rider rider){this.rider=rider;previousLocation=rider.getLocation();}
+    public Rider rider(){return rider;} public Phase phase(){return phase;} public FoodOrder currentOrder(){return currentOrder;}
+    public List<Location> path(){return path;} public int pathIndex(){return pathIndex;} public boolean available(){return available;}
+    public Location location(){return rider.getLocation();} public Location previousLocation(){return previousLocation;} public long moveStartedNanos(){return moveStartedNanos;}
+}

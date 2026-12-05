@@ -1,5 +1,5 @@
 # UI Design
 
-FoodFinda is intended to provide a user interface for operating the delivery simulator. UI integration is in progress. The current text-based menu in `FoodFindaApp` is a temporary prototype for exercising the workflow; it offers place order, view orders, advance delivery, and view riders. Its input validation provides a behavioral reference for the UI.
+FoodFinda provides a FlatLaf Swing ordering dashboard with Home, Restaurants, Menu, Checkout, Orders, Settings, and a live Delivery map. The map shows a fixed city grid, validates delivery placement, and animates riders through pickup and delivery. The text-based `FoodFindaApp` console prototype remains available with its original workflow.
 
-The interface should support order creation and show urgency, item, restaurant, status, rider, destination, and planned grid route. The `screenshots` directory is reserved for captures as UI screens are implemented.
+The map controls support start, pause, single step, reset, speed selection, restaurant selection, urgency, and drop-off placement. The map side panel shows riders, orders, and recent events. The `screenshots` directory is reserved for captures.

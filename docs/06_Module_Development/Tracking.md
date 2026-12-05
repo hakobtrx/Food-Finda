@@ -1,3 +1,3 @@
 # Tracking Module
 
-Order statuses progress through `PLACED`, `ASSIGNED`, `PICKED_UP`, and `DELIVERED`. The user advances a chosen order from the menu. At pickup, the rider location changes to the restaurant; at delivery, the rider moves to the customer location and becomes available again. This is manual simulation, not live tracking.
+The Swing map runs a deterministic tick simulation. Riders follow Dijkstra paths one cell per tick, pause at the restaurant for pickup, then travel to the drop-off. The Swing simulation is in-memory and independent of the console `DeliveryService`, which retains its manual advance workflow.

@@ -1,3 +1,3 @@
 # Routes Module
 
-`RoutePlanner` constructs a grid route as a list of coordinate locations. For an assigned order, `DeliveryService.route()` concatenates the path from the rider's current position to the restaurant with the path from the restaurant to the customer. The grid has no obstacles or road restrictions.
+The Swing delivery map uses `com.foodfinda.map.DijkstraRouter` on a fixed 20 by 14 grid. Four-neighbour routes avoid blocked building cells and charge three cost units to enter slow-road cells. `DeliveryService` and the console prototype retain their original Manhattan routing behavior.
