@@ -81,11 +81,50 @@ public final class MainWindow {
     private void addNav(String text, String target) { JButton b=navButton(text,target); nav.add(b); }
     private void addNav(JPanel host,String text,String target) { JButton b=navButton(text,target); host.add(b); }
     private JButton navButton(String text,String target) {
-        String icon=switch(text){case "Home"->"âŒ‚";case "Dashboard"->"â—‰";case "Orders"->"â–¤";case "Restaurant"->"â™¨";default->"âš™";};
-        JButton b=new JButton(collapsed?icon:icon+"   "+text); b.setHorizontalAlignment(SwingConstants.LEFT); b.setFont(font(14,true));
+        JButton b=new JButton(collapsed?"":text, new NavIcon(text));
+        b.setHorizontalAlignment(SwingConstants.LEFT); b.setIconTextGap(12); b.setFont(font(14,true));
         boolean active=currentPage.equals(target)|| (target.equals("Restaurants")&&currentPage.equals("Menu"));
         b.setBackground(active?YELLOW:Color.WHITE); b.setForeground(INK); b.setFocusPainted(false); b.setBorder(new EmptyBorder(13,14,13,8)); b.setMaximumSize(new Dimension(Integer.MAX_VALUE,48));
         b.addActionListener(e->showPage(target)); navButtons.put(target,b); return b;
+    }
+
+    /** Small vector icons stay crisp across fonts and avoid broken Unicode glyphs. */
+    private static final class NavIcon implements Icon {
+        private final String name;
+        NavIcon(String name) { this.name=name; }
+        public int getIconWidth() { return 20; }
+        public int getIconHeight() { return 20; }
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D g=(Graphics2D)graphics.create();
+            g.translate(x,y); g.setColor(component.getForeground());
+            g.setStroke(new BasicStroke(1.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            switch(name) {
+                case "Home" -> {
+                    g.drawLine(2,9,10,2); g.drawLine(10,2,18,9);
+                    g.drawRoundRect(4,8,12,10,2,2); g.drawLine(9,18,9,12); g.drawLine(12,18,12,12);
+                }
+                case "Map" -> {
+                    g.drawLine(2,5,7,3); g.drawLine(7,3,13,5); g.drawLine(13,5,18,3);
+                    g.drawLine(2,5,2,17); g.drawLine(2,17,7,15); g.drawLine(7,15,13,17);
+                    g.drawLine(13,17,18,15); g.drawLine(18,3,18,15);
+                    g.drawLine(7,3,7,15); g.drawLine(13,5,13,17);
+                }
+                case "Restaurant" -> {
+                    g.drawLine(4,2,4,7); g.drawLine(7,2,7,7); g.drawLine(10,2,10,7);
+                    g.drawArc(3,5,8,6,180,180); g.drawLine(7,11,7,18);
+                    g.drawLine(16,2,14,8); g.drawLine(14,8,17,8); g.drawLine(17,8,17,18);
+                }
+                case "Settings" -> {
+                    g.drawOval(6,6,8,8); g.drawOval(8,8,4,4);
+                    g.drawLine(10,1,10,5); g.drawLine(10,15,10,19);
+                    g.drawLine(1,10,5,10); g.drawLine(15,10,19,10);
+                    g.drawLine(4,4,6,6); g.drawLine(14,14,16,16);
+                    g.drawLine(16,4,14,6); g.drawLine(6,14,4,16);
+                }
+                default -> g.drawRoundRect(3,3,14,14,3,3);
+            }
+            g.dispose();
+        }
     }
     private void showPage(String page) { currentPage=page; ((CardLayout)pages.getLayout()).show(pages,page); rebuildSidebar(); if(page.equals("Orders"))refreshOrders(); }
 
