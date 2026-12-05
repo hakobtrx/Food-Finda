@@ -16,6 +16,34 @@ public class FoodFindaApp {
     private final Scanner input = new Scanner(System.in);
     private int nextOrderId = 1001;
 
+    public List<Restaurant> getRestaurants() { return List.copyOf(restaurants); }
+    public List<FoodOrder> getOrders() { return delivery.getOrders(); }
+    public List<com.foodfinda.models.Rider> getRiders() { return delivery.getRiders(); }
+
+    public FoodOrder placeOrder(String customer, Restaurant restaurant, String item,
+                                Location deliveryLocation, boolean urgent) {
+        if (customer == null || customer.isBlank()) throw new IllegalArgumentException("Customer name is required");
+        if (item == null || item.isBlank()) throw new IllegalArgumentException("Food item is required");
+        if (!restaurants.contains(restaurant)) throw new IllegalArgumentException("Choose a listed restaurant");
+        FoodOrder order = new FoodOrder(nextOrderId++, customer.trim(), restaurant, deliveryLocation,
+                item.trim(), urgent, LocalDateTime.now());
+        delivery.addOrder(order);
+        delivery.assignRider(order);
+        return order;
+    }
+
+    public boolean advanceOrder(int orderId) {
+        FoodOrder order = delivery.getOrders().stream().filter(value -> value.getId() == orderId).findFirst().orElse(null);
+        if (order == null) return false;
+        if (order.getRider() == null && order.getStatus() == OrderStatus.PLACED) delivery.assignRider(order);
+        return delivery.advance(orderId);
+    }
+
+    public List<Location> getRoute(int orderId) {
+        return delivery.getOrders().stream().filter(value -> value.getId() == orderId)
+                .findFirst().map(delivery::route).orElse(List.of());
+    }
+
     public void run() {
         System.out.println("=== FoodFinda: Food Delivery Simulator ===");
         boolean running = true;
