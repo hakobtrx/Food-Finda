@@ -12,6 +12,9 @@ public class FoodOrder {
     private final LocalDateTime placedAt;
     private Rider rider;
     private OrderStatus status = OrderStatus.PLACED;
+    private double total;
+    private String paymentMethod = "Cash on delivery";
+    private String deliveryAddress = "Demo address";
 
     public FoodOrder(int id, String customerName, Restaurant restaurant, Location deliveryLocation,
                      String item, boolean urgent, LocalDateTime placedAt) {
@@ -35,4 +38,10 @@ public class FoodOrder {
     public void setRider(Rider rider) { this.rider = rider; }
     public OrderStatus getStatus() { return status; }
     public void setStatus(OrderStatus status) { this.status = status; }
+    public double getTotal() { return total; }
+    public void setTotal(double total) { this.total = total; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public String getDeliveryAddress() { return deliveryAddress; }
+    public void setDeliveryAddress(String deliveryAddress) { this.deliveryAddress = deliveryAddress; }
 }
