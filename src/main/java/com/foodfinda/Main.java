@@ -19,14 +19,14 @@ public class Main {
     private static void configureLookAndFeel() {
         FlatLightLaf.setup();
         UIManager.put("defaultFont", new Font("Poppins", Font.PLAIN, 13));
-        UIManager.put("Component.arc", 12);
-        UIManager.put("Button.arc", 12);
-        UIManager.put("TextComponent.arc", 10);
+        UIManager.put("Component.arc", 16);
+        UIManager.put("Button.arc", 14);
+        UIManager.put("TextComponent.arc", 12);
         UIManager.put("CheckBox.arc", 6);
         UIManager.put("Component.focusWidth", 1);
         UIManager.put("Component.innerFocusWidth", 1);
-        UIManager.put("Component.accentColor", new Color(196, 142, 18));
-        UIManager.put("ScrollBar.width", 10);
+        UIManager.put("Component.accentColor", new Color(42, 91, 67));
+        UIManager.put("ScrollBar.width", 9);
         UIManager.put("ScrollBar.thumbArc", 999);
         UIManager.put("ScrollBar.thumbInsets", new Insets(2, 2, 2, 2));
         UIManager.put("ScrollBar.trackArc", 999);
