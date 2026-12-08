@@ -1,6 +1,7 @@
 package com.foodfinda;
 
 import com.foodfinda.app.FoodFindaApp;
+import com.foodfinda.resources.Resources;
 import com.foodfinda.ui.MainWindow;
 import com.formdev.flatlaf.FlatLightLaf;
 
@@ -16,14 +17,14 @@ import java.io.InputStream;
 
 public class Main {
     public static void main(String[] args) {
-        registerBundledFont("/fonts/Poppins-Regular.ttf");
-        registerBundledFont("/fonts/Poppins-Bold.ttf");
+        registerBundledFont("/fonts/poppins-regular.ttf");
+        registerBundledFont("/fonts/poppins-bold.ttf");
         configureLookAndFeel();
         SwingUtilities.invokeLater(() -> new MainWindow(new FoodFindaApp()).show());
     }
 
     private static void registerBundledFont(String resource) {
-        try (InputStream stream = Main.class.getResourceAsStream(resource)) {
+        try (InputStream stream = Resources.open(resource)) {
             if (stream == null) throw new IOException("Missing font resource: " + resource);
             GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(
                     Font.createFont(Font.TRUETYPE_FONT, stream));
