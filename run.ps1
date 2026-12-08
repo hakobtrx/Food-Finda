@@ -13,7 +13,7 @@ $sqliteJar = Join-Path $dependencyDirectory "sqlite-jdbc-$sqliteVersion.jar"
 if (Get-Command mvn -ErrorAction SilentlyContinue) {
     Push-Location $projectRoot
     try {
-        & mvn compile exec:java
+        & mvn "-Dexec.jvmArgs=--enable-native-access=ALL-UNNAMED" compile exec:java
         exit $LASTEXITCODE
     }
     finally {
@@ -62,5 +62,5 @@ if (Test-Path $resourceRoot) {
     Copy-Item -Path (Join-Path $resourceRoot '*') -Destination $outputDirectory -Recurse -Force
 }
 
-& java -cp "$outputDirectory;$flatLafJar;$sqliteJar" com.foodfinda.Main
+& java --enable-native-access=ALL-UNNAMED -cp "$outputDirectory;$flatLafJar;$sqliteJar" com.foodfinda.Main
 exit $LASTEXITCODE
