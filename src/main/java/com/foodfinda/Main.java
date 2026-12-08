@@ -8,12 +8,28 @@ import javax.swing.UIManager;
 import javax.swing.SwingUtilities;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.FontFormatException;
+import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
+import java.io.IOException;
+import java.io.InputStream;
 
 public class Main {
     public static void main(String[] args) {
+        registerBundledFont("/fonts/Poppins-Regular.ttf");
+        registerBundledFont("/fonts/Poppins-Bold.ttf");
         configureLookAndFeel();
         SwingUtilities.invokeLater(() -> new MainWindow(new FoodFindaApp()).show());
+    }
+
+    private static void registerBundledFont(String resource) {
+        try (InputStream stream = Main.class.getResourceAsStream(resource)) {
+            if (stream == null) throw new IOException("Missing font resource: " + resource);
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(
+                    Font.createFont(Font.TRUETYPE_FONT, stream));
+        } catch (IOException | FontFormatException exception) {
+            throw new IllegalStateException("Could not load bundled Poppins font", exception);
+        }
     }
 
     private static void configureLookAndFeel() {
