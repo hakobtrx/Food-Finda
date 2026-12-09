@@ -7,13 +7,13 @@ public final class PlacementValidator {
     public boolean isAdjacent(Location a, Location b) { return chebyshev(a,b)<=1; }
     public int chebyshev(Location a, Location b) { return Math.max(Math.abs(a.x()-b.x()),Math.abs(a.y()-b.y())); }
     public String validateDropoff(Location p, GridMap grid, List<Location> restaurants, List<Location> riderLocations, List<Location> activeDropoffs) {
-        if(!grid.inBounds(p)) return "Choose a cell inside the map.";
-        if(!grid.walkable(p)) return "That cell is blocked. Choose a road cell.";
-        if(restaurants.contains(p)) return "That cell is occupied by a restaurant.";
-        if(riderLocations.contains(p)) return "That cell is occupied by a rider.";
-        for(int i=0;i<restaurants.size();i++) if(isAdjacent(p,restaurants.get(i))) return "Too close to "+DemoMapLayout.RESTAURANT_NAMES.get(i)+". Leave at least one empty cell, including diagonals.";
+        if(!grid.inBounds(p)) return "Choose a node inside the map.";
+        if(!grid.walkable(p)) return "That node is blocked. Choose an open node.";
+        if(restaurants.contains(p)) return "That node is occupied by a restaurant.";
+        if(riderLocations.contains(p)) return "That node is occupied by a rider.";
+        for(int i=0;i<restaurants.size();i++) if(isAdjacent(p,restaurants.get(i))) return "Too close to "+DemoMapLayout.RESTAURANT_NAMES.get(i)+". Leave one empty node around it.";
         for(int i=0;i<riderLocations.size();i++) if(isAdjacent(p,riderLocations.get(i))) return "Too close to rider "+DemoMapLayout.RIDER_NAMES.get(i)+".";
-        if(activeDropoffs.contains(p)) return "That cell is occupied by another delivery drop-off.";
+        if(activeDropoffs.contains(p)) return "That node already has another delivery drop-off.";
         if(activeDropoffs.stream().anyMatch(d->isAdjacent(p,d))) return "Too close to another delivery drop-off.";
         return null;
     }

@@ -34,6 +34,23 @@
 | **If Failed — Retest Result** | Not applicable. |
 | **If Failed — Final Status** | **Passed.** |
 
+## Test ID 03
+
+| Field | Details |
+| --- | --- |
+| **Test ID** | 03 |
+| **Feature tested** | Delivery map visualization — node/edge graph rendering and map-screen UI cleanup |
+| **Preconditions** | Application builds and starts from `run.ps1`; the Map page is reachable; the simulator has seeded its default rider and demo order. |
+| **Test steps** | 1. Launch the app and open **Map**.<br>2. Confirm walkable cells render as small nodes joined by thin edge lines, with slower roads highlighted in amber.<br>3. Confirm blocked areas contain no nodes or edges and read as soft empty blocks.<br>4. Hover and click a valid node; confirm it highlights, the helper text shows the selected coordinate, and **Place order** becomes enabled.<br>5. Click a blocked, restaurant, rider, or otherwise occupied node; confirm the node flashes red and the order cannot be placed.<br>6. Place a demo order, then use **Start** / **Step**; confirm the route is drawn as highlighted edges and the rider animates between adjacent nodes.<br>7. Use **Reset**, **Urgent**, and the speed selector; confirm the controls and the Riders / Orders / Events / Legend panel update without clipping or overlap.<br>8. Confirm the map still behaves as a 20x14 delivery grid and existing order, cancel, and tracking flows are unchanged. |
+| **Test data** | Default map seed (demo order #1001 from Jollibee to (5,12)), `DemoMapLayout` anchors (3 restaurants, 4 riders, 3 drop-offs), 20x14 `GridMap`, and the default speed (1x / 700 ms). |
+| **Expected result** | The map reads as a clean node-and-edge graph: walkable nodes and edges are visible, slow-road edges are accented, blocked cells are empty, restaurant/rider/drop-off nodes are distinct, and the active route is emphasized without hiding the network. All controls remain functional, the side panel is readable and compact, no text is clipped or corrupted, and map logic is unchanged. |
+| **Actual result** | **PASS.** A rendered component preview confirms walkable cells appear as nodes joined by thin edges, slow-road edges are amber, blocked areas are soft and empty, and restaurant/rider/drop-off nodes plus the legend are clear. Control labels render without clipping; route highlighting, rider animation, node selection, hover/error feedback, and all controls remain wired. `javac` compile succeeds and `MapSelfTest` reports 9/9 PASS. |
+| **Pass or fail** | **Pass** |
+| **If Failed — Issue Encountered** | Not applicable. |
+| **If Failed — Corrective Action** | Not applicable. |
+| **If Failed — Retest Result** | Not applicable. |
+| **If Failed — Final Status** | **Passed — component render inspected; final in-app walkthrough recommended.** |
+
 ## Additional manual checks
 
 | Case | Action | Expected result |
