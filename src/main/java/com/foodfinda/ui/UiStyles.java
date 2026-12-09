@@ -14,7 +14,8 @@ final class UiStyles {
     static JButton secondary(String text) { return button(text, "#FFFFFF", "#2A5B43"); }
 
     static JButton ghost(String text, String tooltip) {
-        JButton button = button(text, "#FFFFFF00", "#707672");
+        JButton button = button(text, "#FFFFFF", "#707672");
+        button.setOpaque(false);
         button.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
         button.setToolTipText(tooltip);
         return button;
@@ -22,10 +23,8 @@ final class UiStyles {
 
     static JButton pill(String text, boolean active) {
         JButton button = button(text, active ? "#FFF1CF" : "#FFFFFF", active ? "#2A5B43" : "#626A65");
-        button.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + (active ? "#FFF1CF" : "#FFFFFF") + "; foreground: "
-                        + (active ? "#2A5B43" : "#626A65") + "; borderColor: "
-                        + (active ? "#F6B93B" : "#E8EAE7") + "; focusWidth: 0");
+        button.setBackground(active ? new Color(255, 241, 207) : Color.WHITE);
+        button.setForeground(active ? new Color(42, 91, 67) : new Color(98, 106, 101));
         return button;
     }
 
@@ -36,7 +35,6 @@ final class UiStyles {
     static JTextField searchField(String placeholder) {
         JTextField field = new JTextField();
         field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, placeholder);
-        field.putClientProperty(FlatClientProperties.STYLE, "focusWidth: 0; innerFocusWidth: 0");
         field.setFont(new Font("Poppins", Font.PLAIN, 13));
         field.setToolTipText(placeholder);
         field.getAccessibleContext().setAccessibleName(placeholder);
@@ -61,8 +59,8 @@ final class UiStyles {
     private static JButton button(String text, String background, String foreground) {
         JButton button = new JButton(text);
         button.putClientProperty(FlatClientProperties.BUTTON_TYPE, "roundRect");
-        button.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + background + "; foreground: " + foreground + "; focusWidth: 0; borderWidth: 1");
+        button.setBackground(Color.decode(background));
+        button.setForeground(Color.decode(foreground));
         button.setFont(new Font("Poppins", Font.BOLD, 13));
         button.setPreferredSize(new Dimension(Math.max(82, button.getFontMetrics(button.getFont()).stringWidth(text) + 34), 42));
         button.setMinimumSize(new Dimension(68, 38));

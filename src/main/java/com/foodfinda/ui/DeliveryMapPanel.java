@@ -39,8 +39,8 @@ public final class DeliveryMapPanel extends JPanel {
         card.add(row1);card.add(Box.createVerticalStrut(8));card.add(row2);card.add(row3);return card;
     }
     private static JLabel label(String text){JLabel l=new JLabel(text);l.setForeground(MUTED);return l;}
-    private static JButton primaryButton(String text){JButton b=new JButton(text);styleControl(b,text,text);b.putClientProperty(FlatClientProperties.BUTTON_TYPE,"roundRect");b.putClientProperty(FlatClientProperties.STYLE,"background: #FDCB41; foreground: #191919");return b;}
-    private static JButton secondaryButton(String text){JButton b=new JButton(text);styleControl(b,text,text);b.putClientProperty(FlatClientProperties.BUTTON_TYPE,"roundRect");b.putClientProperty(FlatClientProperties.STYLE,"background: #EDEDED; foreground: #191919");return b;}
+    private static JButton primaryButton(String text){JButton b=new JButton(text);styleControl(b,text,text);b.putClientProperty(FlatClientProperties.BUTTON_TYPE,"roundRect");b.setBackground(new Color(253,203,65));b.setForeground(new Color(25,25,25));return b;}
+    private static JButton secondaryButton(String text){JButton b=new JButton(text);styleControl(b,text,text);b.putClientProperty(FlatClientProperties.BUTTON_TYPE,"roundRect");b.setBackground(new Color(237,237,237));b.setForeground(new Color(25,25,25));return b;}
     private static void styleControl(JComponent c,String name,String tip){c.getAccessibleContext().setAccessibleName(name);c.setToolTipText(tip);int width;if(c instanceof JComboBox)width=120;else if(c instanceof JCheckBox)width=82;else if(c instanceof JButton b)width=Math.max(58,b.getFontMetrics(b.getFont()).stringWidth(b.getText())+24);else width=120;c.setPreferredSize(new Dimension(width,36));}
     private void setError(String text){message.setText(text);message.setForeground(Optional.ofNullable(UIManager.getColor("Component.error.borderColor")).orElse(new Color(198,40,40)));restaurant.putClientProperty(FlatClientProperties.OUTLINE,"error");}
     private void clearError(){restaurant.putClientProperty(FlatClientProperties.OUTLINE,null);message.setForeground(MUTED);}
