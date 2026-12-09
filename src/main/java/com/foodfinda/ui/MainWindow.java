@@ -22,6 +22,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
@@ -177,7 +178,91 @@ public final class MainWindow {
     private void refreshCheckout(){if(checkoutSummary==null||customerName==null)return;checkoutSummary.removeAll();FoodPlace place=cartRestaurant;checkoutSummary.add(label("Order summary",19,true,INK));checkoutSummary.add(label(place==null?"Choose items from a restaurant":place.name,14,false,MUTED));checkoutSummary.add(Box.createVerticalStrut(12));for(CartLine line:cart)checkoutSummary.add(label(line.quantity+" × "+line.item.name+(line.customization.isBlank()?"":" ("+line.customization+")")+"   "+money(line.total()),14,false,INK));if(cart.isEmpty())checkoutSummary.add(label("Your cart is empty.",13,false,MUTED));BigDecimal subtotal=subtotal(),fee=place==null?BigDecimal.ZERO:BigDecimal.valueOf(place.deliveryFee);checkoutSummary.add(Box.createVerticalStrut(12));checkoutSummary.add(label("Subtotal  "+money(subtotal),14,false,INK));checkoutSummary.add(label("Delivery fee  "+money(fee),14,false,INK));checkoutSummary.add(label("Total  "+money(subtotal.add(fee)),18,true,INK));checkoutSummary.add(label("Deliver to: "+deliveryAddress.getText(),13,false,MUTED));checkoutSummary.add(label("Contact: "+customerPhone.getText(),13,false,MUTED));checkoutSummary.add(label("Payment: "+payment,13,false,MUTED));checkoutSummary.add(label("Urgent: "+(urgent!=null&&urgent.isSelected()?"Yes":"No"),13,false,MUTED));JButton placeOrder=UiStyles.primary("Place order");placeOrder.setEnabled(!cart.isEmpty());placeOrder.setAlignmentX(Component.LEFT_ALIGNMENT);placeOrder.addActionListener(e->placeOrder());checkoutSummary.add(Box.createVerticalStrut(14));checkoutSummary.add(placeOrder);JButton cancel=UiStyles.secondary("Back to cart");cancel.setAlignmentX(Component.LEFT_ALIGNMENT);cancel.addActionListener(e->showCart());checkoutSummary.add(Box.createVerticalStrut(8));checkoutSummary.add(cancel);checkoutSummary.revalidate();checkoutSummary.repaint();}
 
     private JPanel buildOrders(){JPanel p=page("Orders",false);ordersPanel=vertical();p.add(scroll(ordersPanel),BorderLayout.CENTER);refreshOrders();return p;}
-    private void refreshOrders(){if(ordersPanel==null)return;ordersDirty=false;ordersPanel.removeAll();List<FoodOrder> orders=new ArrayList<>(mapSimulation.orders());orders.sort(Comparator.comparingInt(FoodOrder::getId).reversed());if(orders.isEmpty()){ordersPanel.add(emptyState("No orders yet","Browse restaurants",()->showPage("Restaurants")));}else for(FoodOrder order:orders){RoundedPanel c=card(Color.WHITE,12);c.setLayout(new BorderLayout(12,8));c.setBorder(new EmptyBorder(16,18,16,18));JPanel info=vertical();info.add(label("Order #"+order.getId()+" · "+order.getRestaurant().name(),18,true,INK));info.add(label(order.getItem(),13,false,MUTED));info.add(label("Customer: "+order.getCustomerName()+" · Transaction total: "+money(order.getTotal()),13,false,INK));info.add(label("Payment: "+order.getPaymentMethod()+" · Address: "+order.getDeliveryAddress()+" · Drop-off: "+order.getDeliveryLocation(),13,false,MUTED));String rider=order.getRider()==null?"Not assigned":order.getRider().getName();int remaining=mapSimulation.riders().stream().filter(r->r.currentOrder()==order).mapToInt(r->Math.max(0,r.path().size()-r.pathIndex())).findFirst().orElse(0);info.add(label("Rider: "+rider+(order.getRider()==null?"":" · "+remaining+" cells remaining"),13,false,MUTED));c.add(info,BorderLayout.CENTER);JPanel actions=new JPanel();actions.setOpaque(false);actions.setLayout(new BoxLayout(actions,BoxLayout.Y_AXIS));JLabel status=label(statusName(order.getStatus()),12,true,INK);status.setBorder(new EmptyBorder(6,9,6,9));status.setOpaque(true);status.setBackground(order.getStatus()==OrderStatus.DELIVERED?new Color(220,240,224):order.getStatus()==OrderStatus.CANCELLED?new Color(245,225,225):LIGHT_YELLOW);actions.add(status);JButton detail=UiStyles.secondary("Details / receipt");detail.addActionListener(e->showOrderDetails(order));actions.add(Box.createVerticalStrut(8));actions.add(detail);if(order.getStatus()!=OrderStatus.DELIVERED&&order.getStatus()!=OrderStatus.CANCELLED){JButton track=UiStyles.primary("Track on map");track.addActionListener(e->{showPage("Map");deliveryMapPanel.start();});actions.add(Box.createVerticalStrut(8));actions.add(track);if(order.getStatus()!=OrderStatus.OUT_FOR_DELIVERY){JButton cancel=UiStyles.ghost("Cancel order","Cancel before rider pickup");cancel.addActionListener(e->{int answer=JOptionPane.showConfirmDialog(frame,"Cancel order #"+order.getId()+"?","Cancel order",JOptionPane.YES_NO_OPTION);if(answer==JOptionPane.YES_OPTION)mapSimulation.cancelOrder(order.getId());});actions.add(Box.createVerticalStrut(5));actions.add(cancel);}}c.add(actions,BorderLayout.EAST);ordersPanel.add(c);ordersPanel.add(Box.createVerticalStrut(12));}ordersPanel.revalidate();ordersPanel.repaint();}
+    private void refreshOrders(){
+        if(ordersPanel==null)return;
+        ordersDirty=false;ordersPanel.removeAll();
+        List<FoodOrder> orders=new ArrayList<>(mapSimulation.orders());
+        orders.sort(Comparator.comparingInt(FoodOrder::getId).reversed());
+        if(orders.isEmpty())ordersPanel.add(emptyState("No orders yet","Browse restaurants",()->showPage("Restaurants")));
+        else for(FoodOrder order:orders){
+            RoundedPanel c=card(Color.WHITE,20);c.setLayout(new BorderLayout(0,16));
+            c.setBorder(new EmptyBorder(22,24,20,24));c.setAlignmentX(Component.CENTER_ALIGNMENT);
+            c.setMaximumSize(new Dimension(1440,Integer.MAX_VALUE));
+
+            JPanel title=new JPanel();title.setOpaque(false);title.setLayout(new BoxLayout(title,BoxLayout.Y_AXIS));
+            title.add(label("Order #"+order.getId(),20,true,INK));
+            title.add(Box.createVerticalStrut(5));
+            title.add(label(order.getItem()+" · "+order.getRestaurant().name(),14,false,MUTED));
+            DateTimeFormatter placedFormat=DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a");
+            title.add(Box.createVerticalStrut(6));JLabel placed=label("Placed  ·  "+order.getPlacedAt().format(placedFormat),12,false,MUTED);placed.setIcon(orderIcon(MUTED,7));placed.setIconTextGap(7);title.add(placed);
+
+            RoundedPanel status=new RoundedPanel(statusFill(order.getStatus()),20,statusBorder(order.getStatus()),1);
+            status.setBorder(new EmptyBorder(8,12,8,12));
+            JPanel badgeContents=new JPanel(new FlowLayout(FlowLayout.LEFT,7,0));badgeContents.setOpaque(false);
+            badgeContents.add(new StatusDot(statusInk(order.getStatus())));badgeContents.add(label(statusName(order.getStatus()),12,true,statusInk(order.getStatus())));status.add(badgeContents);
+
+            JPanel topMetrics=new JPanel(new GridLayout(1,3,0,0));topMetrics.setOpaque(false);
+            JPanel payment=orderMetric("Payment method",order.getPaymentMethod(),false,5);
+            JPanel total=orderMetric("Transaction total",money(order.getTotal()),true,6);
+            JPanel state=new JPanel(new GridBagLayout());state.setOpaque(false);state.add(status);
+            payment.setBorder(new EmptyBorder(6,18,6,14));total.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,1,0,1,new Color(225,228,234)),new EmptyBorder(6,18,6,18)));
+            state.setBorder(new EmptyBorder(6,14,6,0));topMetrics.add(payment);topMetrics.add(total);topMetrics.add(state);
+
+            JPanel heading=new JPanel(new BorderLayout(18,0));heading.setOpaque(false);heading.add(title,BorderLayout.CENTER);heading.add(topMetrics,BorderLayout.EAST);
+            JPanel body=vertical();body.setOpaque(false);body.add(heading);
+            if(order.getStatus()!=OrderStatus.CANCELLED){body.add(Box.createVerticalStrut(22));body.add(new OrderProgress(order.getStatus()));body.add(Box.createVerticalStrut(12));}
+            String rider=order.getRider()==null?"Not assigned":order.getRider().getName();
+            int remaining=mapSimulation.riders().stream().filter(r->r.currentOrder()==order).mapToInt(r->Math.max(0,r.path().size()-r.pathIndex())).findFirst().orElse(0);
+            RoundedPanel details=new RoundedPanel(new Color(247,248,251),22,null,0);details.setLayout(new GridLayout(1,3,0,0));
+            JPanel customer=orderDetailCell("Customer",order.getCustomerName(),3);
+            JPanel address=orderDetailCell("Delivery address",order.getDeliveryAddress(),1);address.add(Box.createVerticalStrut(3));JLabel dropoff=label("Drop-off: "+order.getDeliveryLocation(),12,false,MUTED);dropoff.setAlignmentX(Component.LEFT_ALIGNMENT);address.add(dropoff);
+            JPanel riderCell=orderDetailCell("Rider",rider+(order.getRider()==null?"":" · "+remaining+" cells remaining"),4);
+            customer.setBorder(new EmptyBorder(15,17,15,14));address.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,1,0,1,new Color(225,228,234)),new EmptyBorder(15,17,15,17)));riderCell.setBorder(new EmptyBorder(15,17,15,14));details.add(customer);details.add(address);details.add(riderCell);
+            body.add(details);c.add(body,BorderLayout.CENTER);
+
+            JPanel actions=new JPanel(new GridLayout(1,0,12,0));actions.setOpaque(false);actions.setBorder(new EmptyBorder(1,0,0,0));
+            JButton detail=orderAction("Details / receipt",false,false);detail.addActionListener(e->showOrderDetails(order));actions.add(detail);
+            boolean active=order.getStatus()!=OrderStatus.DELIVERED&&order.getStatus()!=OrderStatus.CANCELLED;
+            if(active){JButton track=orderAction("Track on map",true,false);track.addActionListener(e->{showPage("Map");deliveryMapPanel.start();});actions.add(track);
+                if(order.getStatus()!=OrderStatus.OUT_FOR_DELIVERY){JButton cancel=orderAction("Cancel order",false,true);cancel.setToolTipText("Cancel before rider pickup");cancel.addActionListener(e->{int answer=JOptionPane.showConfirmDialog(frame,"Cancel order #"+order.getId()+"?","Cancel order",JOptionPane.YES_NO_OPTION);if(answer==JOptionPane.YES_OPTION)mapSimulation.cancelOrder(order.getId());});actions.add(cancel);}}
+            c.add(actions,BorderLayout.SOUTH);
+            c.addComponentListener(new ComponentAdapter(){@Override public void componentResized(ComponentEvent e){boolean narrow=c.getWidth()<760;heading.removeAll();if(narrow){heading.setLayout(new BoxLayout(heading,BoxLayout.Y_AXIS));heading.add(title);heading.add(Box.createVerticalStrut(12));heading.add(topMetrics);topMetrics.setLayout(new GridLayout(0,1,0,4));}else{heading.setLayout(new BorderLayout(18,0));heading.add(title,BorderLayout.CENTER);heading.add(topMetrics,BorderLayout.EAST);topMetrics.setLayout(new GridLayout(1,3,0,0));}details.setLayout(new GridLayout(0,narrow?1:3,0,0));int actionCount=actions.getComponentCount();actions.setLayout(narrow?new GridLayout(actionCount,1,10,8):new GridLayout(1,actionCount,10,8));for(Component action:actions.getComponents())((JButton)action).setPreferredSize(new Dimension(narrow?Math.max(190,c.getWidth()-56):Math.max(130,(c.getWidth()-90)/Math.max(1,actionCount)),44));heading.revalidate();topMetrics.revalidate();details.revalidate();actions.revalidate();}});
+            ordersPanel.add(c);ordersPanel.add(Box.createVerticalStrut(13));
+        }
+        ordersPanel.revalidate();ordersPanel.repaint();
+    }
+    private JPanel orderMetric(String caption,String value,boolean total,int icon){JPanel panel=new JPanel();panel.setOpaque(false);panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));JLabel title=label(caption,12,false,MUTED);title.setIcon(orderIcon(MUTED,icon));title.setIconTextGap(8);panel.add(title);panel.add(Box.createVerticalStrut(5));panel.add(label(value,15,true,INK));return panel;}
+    private JPanel orderDetailCell(String caption,String value,int icon){JPanel panel=new JPanel();panel.setOpaque(false);panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));JLabel title=label(caption,13,false,MUTED);title.setIcon(orderIcon(MUTED,icon));title.setIconTextGap(8);title.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(title);panel.add(Box.createVerticalStrut(6));JTextArea text=new JTextArea(value);text.setRows(Math.max(1,Math.min(3,(value.length()+32)/33)));text.setEditable(false);text.setFocusable(false);text.setLineWrap(true);text.setWrapStyleWord(true);text.setOpaque(false);text.setForeground(INK);text.setFont(font(14,true));text.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(text);return panel;}
+    private JButton orderAction(String text,boolean primary,boolean destructive){JButton button=primary?UiStyles.primary(text):UiStyles.secondary(text);button.putClientProperty(FlatClientProperties.BUTTON_TYPE,"roundRect");button.setPreferredSize(new Dimension(165,44));button.setMinimumSize(new Dimension(130,44));button.setFont(font(13,true));button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));button.setFocusPainted(false);button.setBorderPainted(true);button.setIcon(orderIcon(INK,primary?1:destructive?2:0));button.setIconTextGap(9);if(primary){button.setBackground(new Color(251,202,65));button.setForeground(INK);}else{button.setBackground(Color.WHITE);button.setForeground(INK);}return button;}
+    private Icon orderIcon(Color color,int kind){return new Icon(){public int getIconWidth(){return 17;}public int getIconHeight(){return 17;}public void paintIcon(Component c,Graphics graphics,int x,int y){Graphics2D g=(Graphics2D)graphics.create();g.setColor(color);g.setStroke(new BasicStroke(1.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));if(kind==1){Path2D pin=new Path2D.Double();pin.moveTo(x+8.5,y+16);pin.curveTo(x+7,y+13,x+2,y+8.5,x+2,y+6);pin.curveTo(x+2,y+2,x+5,y+0.5,x+8.5,y+0.5);pin.curveTo(x+12,y+0.5,x+15,y+2,x+15,y+6);pin.curveTo(x+15,y+8.5,x+10,y+13,x+8.5,y+16);g.fill(pin);g.setColor(new Color(255,255,255,225));g.fillOval(x+6,y+4,5,5);}else if(kind==0){g.drawRoundRect(x+3,y+1,x+11,y+15,2,2);g.drawLine(x+6,y+5,x+11,y+5);g.drawLine(x+6,y+8,x+11,y+8);g.drawLine(x+6,y+11,x+10,y+11);}else if(kind==2){g.drawOval(x+2,y+2,12,12);g.drawLine(x+6,y+6,x+10,y+10);g.drawLine(x+10,y+6,x+6,y+10);}else if(kind==3){g.fillOval(x+6,y+1,6,6);g.drawArc(x+2,y+7,14,10,0,180);}else if(kind==4){g.drawOval(x+1,y+10,5,5);g.drawOval(x+11,y+10,5,5);g.drawLine(x+3,y+12,x+7,y+7);g.drawLine(x+7,y+7,x+13,y+12);g.drawLine(x+3,y+12,x+11,y+12);g.fillOval(x+7,y+1,4,4);}else if(kind==5){g.drawRoundRect(x+1,y+3,15,11,2,2);g.drawLine(x+2,y+7,x+15,y+7);g.drawLine(x+4,y+11,x+8,y+11);}else if(kind==6){g.drawRoundRect(x+2,y+3,14,12,2,2);g.drawRoundRect(x+1,y+1,11,4,2,2);g.drawOval(x+11,y+8,3,3);}else if(kind==7){g.drawRoundRect(x+2,y+2,13,13,2,2);g.drawLine(x+2,y+6,x+15,y+6);g.drawLine(x+5,y+1,x+5,y+4);g.drawLine(x+12,y+1,x+12,y+4);g.drawLine(x+5,y+9,x+5,y+9);}g.dispose();}};}
+    private static final class StatusDot extends JComponent{private final Color color;StatusDot(Color color){this.color=color;setPreferredSize(new Dimension(9,9));}@Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setColor(color);g.fillOval(1,1,7,7);g.dispose();}}
+    private static final class OrderProgress extends JPanel{
+        private final OrderStatus status;
+        private static final String[] NAMES={"Order placed","Confirmed","Out for delivery","Delivered"};
+        OrderProgress(OrderStatus status){this.status=status;setOpaque(false);setPreferredSize(new Dimension(520,54));setMinimumSize(new Dimension(180,54));setBorder(new EmptyBorder(2,0,2,0));}
+        @Override protected void paintComponent(Graphics graphics){
+            super.paintComponent(graphics);Graphics2D g=(Graphics2D)graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            int current=switch(status){case PLACED->0;case CONFIRMED->1;case OUT_FOR_DELIVERY->2;case DELIVERED->3;case CANCELLED->-1;};
+            Insets insets=getInsets();g.setFont(font(getWidth()<520?9:11,false));FontMetrics labelMetrics=g.getFontMetrics();int widest=0;for(String name:NAMES)widest=Math.max(widest,labelMetrics.stringWidth(name));
+            int edge=Math.max(28,(widest+1)/2+6);int left=insets.left+edge,right=getWidth()-insets.right-edge;
+            int centerY=insets.top+10,radius=10;int step=right-left;
+            g.setStroke(new BasicStroke(2));g.setColor(new Color(222,226,232));g.drawLine(left,centerY,right,centerY);
+            if(current>0){g.setColor(GREEN);g.drawLine(left,centerY,left+step*current/3,centerY);}
+            for(int i=0;i<NAMES.length;i++){
+                int x=left+step*i/3;boolean reached=current>=0&&i<=current;
+                g.setColor(reached?GREEN:new Color(235,237,241));g.fillOval(x-radius,centerY-radius,radius*2,radius*2);
+                g.setColor(reached?Color.WHITE:new Color(123,130,140));
+                if(reached&&i<current){g.setStroke(new BasicStroke(2.2f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.drawLine(x-5,centerY,x-1,centerY+4);g.drawLine(x-1,centerY+4,x+6,centerY-4);}
+                else{String number=Integer.toString(i+1);g.setFont(font(10,true));FontMetrics fm=g.getFontMetrics();g.drawString(number,x-fm.stringWidth(number)/2,centerY+(fm.getAscent()-fm.getDescent())/2);}
+                g.setFont(font(getWidth()<520?9:11,i==current));FontMetrics fm=g.getFontMetrics();g.setColor(reached?GREEN:new Color(112,118,130));g.drawString(NAMES[i],x-fm.stringWidth(NAMES[i])/2,centerY+radius+13);
+            }
+            g.dispose();
+        }
+    }
+    private Color statusFill(OrderStatus status){return switch(status){case PLACED->new Color(245,246,247);case CONFIRMED->new Color(226,241,232);case OUT_FOR_DELIVERY->new Color(226,239,250);case DELIVERED->new Color(220,240,224);case CANCELLED->new Color(250,232,232);};}
+    private Color statusBorder(OrderStatus status){return switch(status){case PLACED->new Color(225,228,231);case CONFIRMED->new Color(198,225,207);case OUT_FOR_DELIVERY->new Color(193,219,239);case DELIVERED->new Color(186,220,192);case CANCELLED->new Color(235,202,202);};}
+    private Color statusInk(OrderStatus status){return switch(status){case PLACED->new Color(84,92,98);case CONFIRMED->new Color(42,91,67);case OUT_FOR_DELIVERY->new Color(40,91,132);case DELIVERED->new Color(42,91,67);case CANCELLED->new Color(153,62,62);};}
     private String statusName(OrderStatus status){return switch(status){case PLACED->"Order placed";case CONFIRMED->"Order confirmed";case OUT_FOR_DELIVERY->"Out for delivery";case DELIVERED->"Delivered";case CANCELLED->"Cancelled";};}
     private void showOrderDetails(FoodOrder o){JOptionPane.showMessageDialog(frame,"FOODFINDA · ORDER RECEIPT\nReceipt / transaction #"+o.getId()+"\nPlaced: "+o.getPlacedAt()+"\nRestaurant: "+o.getRestaurant().name()+"\nItems: "+o.getItem()+"\nCustomer: "+o.getCustomerName()+"\nPhone: "+o.getCustomerPhone()+"\nDelivery address: "+o.getDeliveryAddress()+"\nDelivery note: "+o.getDeliveryNote()+"\nDrop-off: "+o.getDeliveryLocation()+"\nAmount paid / due: "+money(o.getTotal())+"\nPayment method: "+o.getPaymentMethod()+"\nCurrent status: "+statusName(o.getStatus()),"Order receipt",JOptionPane.INFORMATION_MESSAGE);}
 
