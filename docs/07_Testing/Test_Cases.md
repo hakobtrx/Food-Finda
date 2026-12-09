@@ -1,6 +1,40 @@
 # Test Cases
 
-No automated test suite has been added yet. Suggested manual checks:
+## Test ID 01
+
+| Field | Details |
+| --- | --- |
+| **Test ID** | 01 |
+| **Feature tested** | Restaurant menu — meal composition labeling (McDonald's catalog entries) |
+| **Preconditions** | Application builds and starts from `run.ps1`; the in-app restaurant list is loaded; the McDonald's menu is reachable from the Restaurants page. |
+| **Test steps** | 1. Launch the app and open **McDonald's**.<br>2. Scroll the menu and inspect every item whose photo shows fries and/or a drink.<br>3. Read the item name, description, and price for each of those items.<br>4. Add an affected item to the cart and open the cart/checkout summary.<br>5. Compare the meal components shown in the name, description, and cart line with the photo and the published meal. |
+| **Test data** | McDonald's menu catalog (`src/main/resources/data/menu-catalog.tsv`). Bundled meals such as *1-pc. Chicken McDo with Fries & Drink* (₱176), *Big Mac with Fries & Drink* (₱269), *6-pc. Chicken McNuggets with Fries & Drink* (₱189), *McSpaghetti with Fries & Drink* (₱144), *Cheeseburger with Fries & Drink* (₱140), *Burger McDo with Fries & Drink* (₱137), *Sulit Busog 2-pc. Crispy Chicken Fillet with Drink Meal* (₱142), and the *Happy Meal (Fries & Drink)* entries. |
+| **Expected result** | Every menu item that includes fries and/or a drink states those components in the item **name** and repeats them in the description; the cart line carries the same name, so the customer can tell a solo item from a meal without guessing from the photo. Prices match the published meal price. |
+| **Actual result** | **FAIL (pre-fix).** Meal entries were named as if they were solo items (e.g. *1-pc. Chicken McDo*, *Big Mac*, *6-pc. Chicken McNuggets*, *McSpaghetti*) with descriptions ending in "Solo", even though the item photo and the published menu showed fries and a drink. The cart inherited the incomplete name, so a customer could order a meal believing it was ala carte. |
+| **Pass or fail** | **Fail** |
+| **If Failed — Issue Encountered** | Meal inclusions (fries and drink) were missing from McDonald's item names and descriptions, and several bundled prices did not match the published meal price. The catalog had been generated from placeholder data, so the name text and the food photo disagreed. |
+| **If Failed — Corrective Action** | Rewrote the McDonald's rows in `menu-catalog.tsv` so bundled items use explicit meal names (`… with Fries & Drink`, `… with Drink`, `Happy Meal (Fries & Drink)`, `McShare Bundle for 3 (BFF Fries & Drinks)`), updated each description to list the included fries/drink, and aligned prices with the published McDonald's menu. Extended `tools/validate_menu.py` with a meal-inclusion rule that fails any non-drink item whose description mentions fries or a drink but whose name does not (and vice versa). |
+| **If Failed — Retest Result** | **PASS.** `python tools/validate_menu.py` → `rows=169 errors=0`. The project compiles and `MapSelfTest` passes. Manual GUI walk-through still recommended for visual confirmation of photos. |
+| **If Failed — Final Status** | **Closed — fixed.** All 53 McDonald's rows were cross-checked by perceptual hash against the published delivery-menu images: every row's photo matches its item, and every price equals the published value. One photo (McFlurry with Oreo) is a different shot of the same item. Manual GUI walk-through remains advisable for final visual sign-off. |
+
+## Test ID 02
+
+| Field | Details |
+| --- | --- |
+| **Test ID** | 02 |
+| **Feature tested** | Menu catalog integrity and regression check across Jollibee, McDonald's, and Mang Inasal |
+| **Preconditions** | Repository checked out on `testnerajbranch`; Python 3 available on `PATH`; JDK 21 available; `target/dependency/flatlaf-3.8.jar` and `target/dependency/sqlite-jdbc-3.50.3.0.jar` present. |
+| **Test steps** | 1. Run `python tools/validate_menu.py`.<br>2. Confirm the reported row count and that `errors=0`.<br>3. Compile the main sources: `javac -encoding UTF-8 -cp "target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/classes <all src/main/java sources>`.<br>4. Compile the test sources: `javac -encoding UTF-8 -cp "target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/test-classes <all src/test/java sources>`.<br>5. Run `java -cp "target/test-classes;target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" com.foodfinda.map.MapSelfTest`.<br>6. Spot-check a few rows per restaurant in the running app. |
+| **Test data** | `src/main/resources/data/menu-catalog.tsv` (169 rows: 27 Jollibee, 53 McDonald's, 89 Mang Inasal), `tools/validate_menu.py`, all files under `src/main/java`, and `src/main/resources/images/food`. |
+| **Expected result** | Catalog has exactly 6 tab-separated fields per row; every restaurant/category/name/description/price/image is populated; prices are positive integers; image paths exist and are not AVIF; no `(2)`/`(3)` duplicate suffixes, placeholder or hashed names, mojibake, or untidy whitespace; no duplicate `(restaurant, category, name)` keys; drink/dessert categories are exempt from the meal-inclusion rule; Java sources compile; `MapSelfTest` reports 9/9 PASS. |
+| **Actual result** | `rows=169 errors=0`; `javac` compile succeeded; `MapSelfTest` reported 9/9 PASS. |
+| **Pass or fail** | **Pass** |
+| **If Failed — Issue Encountered** | Not applicable. |
+| **If Failed — Corrective Action** | Not applicable. |
+| **If Failed — Retest Result** | Not applicable. |
+| **If Failed — Final Status** | **Passed.** |
+
+## Additional manual checks
 
 | Case | Action | Expected result |
 | --- | --- | --- |
