@@ -27,7 +27,7 @@ public class DeliveryService {
         choice.ifPresent(rider -> {
             rider.setAvailable(false);
             order.setRider(rider);
-            order.setStatus(OrderStatus.ASSIGNED);
+            order.setStatus(OrderStatus.CONFIRMED);
         });
         return choice;
     }
@@ -41,13 +41,13 @@ public class DeliveryService {
 
     public boolean advance(int orderId) {
         FoodOrder order = orders.stream().filter(o -> o.getId() == orderId).findFirst().orElse(null);
-        if (order == null || order.getStatus() == OrderStatus.DELIVERED || order.getRider() == null) return false;
+        if (order == null || order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.CANCELLED || order.getRider() == null) return false;
         OrderStatus next = order.getStatus().next();
         order.setStatus(next);
         if (next == OrderStatus.DELIVERED) {
             order.getRider().setLocation(order.getDeliveryLocation());
             order.getRider().setAvailable(true);
-        } else if (next == OrderStatus.PICKED_UP) {
+        } else if (next == OrderStatus.OUT_FOR_DELIVERY) {
             order.getRider().setLocation(order.getRestaurant().location());
         }
         return true;

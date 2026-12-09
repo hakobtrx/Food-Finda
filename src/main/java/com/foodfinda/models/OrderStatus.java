@@ -1,14 +1,14 @@
 package com.foodfinda.models;
 
 public enum OrderStatus {
-    PLACED, ASSIGNED, PICKED_UP, DELIVERED;
+    PLACED, CONFIRMED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED;
 
     public OrderStatus next() {
         return switch (this) {
-            case PLACED -> ASSIGNED;
-            case ASSIGNED -> PICKED_UP;
-            case PICKED_UP -> DELIVERED;
-            case DELIVERED -> DELIVERED;
+            case PLACED -> CONFIRMED;
+            case CONFIRMED -> OUT_FOR_DELIVERY;
+            case OUT_FOR_DELIVERY -> DELIVERED;
+            case DELIVERED, CANCELLED -> this;
         };
     }
 }

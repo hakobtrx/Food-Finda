@@ -15,6 +15,8 @@ public class FoodOrder {
     private double total;
     private String paymentMethod = "Cash on delivery";
     private String deliveryAddress = "Demo address";
+    private String customerPhone = "";
+    private String deliveryNote = "";
 
     public FoodOrder(int id, String customerName, Restaurant restaurant, Location deliveryLocation,
                      String item, boolean urgent, LocalDateTime placedAt) {
@@ -44,4 +46,8 @@ public class FoodOrder {
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
     public String getDeliveryAddress() { return deliveryAddress; }
     public void setDeliveryAddress(String deliveryAddress) { this.deliveryAddress = deliveryAddress; }
+    public String getCustomerPhone() { return customerPhone; }
+    public void setCustomerPhone(String customerPhone) { this.customerPhone = customerPhone == null ? "" : customerPhone.trim(); }
+    public String getDeliveryNote() { return deliveryNote; }
+    public void setDeliveryNote(String deliveryNote) { this.deliveryNote = deliveryNote == null ? "" : deliveryNote.trim(); }
 }
