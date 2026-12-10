@@ -93,6 +93,32 @@ public final class DeliveryPinDialog extends JDialog {
             @Override public void changedUpdate(DocumentEvent e) { updateState(); }
         });
         form.add(addressField, BorderLayout.CENTER);
+        JPanel homes = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        homes.setOpaque(false);
+        JLabel homesLabel = new JLabel("Fixed homes:");
+        homesLabel.setForeground(MUTED);
+        homesLabel.setFont(new Font("Poppins", Font.PLAIN, 12));
+        homes.add(homesLabel);
+        for (int i = 0; i < DemoMapLayout.DROPOFFS.size(); i++) {
+            final int home = i;
+            JButton chooseHome = UiStyles.secondary(DemoMapLayout.HOME_ADDRESS_LABELS.get(i));
+            chooseHome.setToolTipText("Use fixed delivery address " + DemoMapLayout.HOME_ADDRESS_LABELS.get(i));
+            chooseHome.getAccessibleContext().setAccessibleName("Select fixed home Node " + DemoMapLayout.HOME_LABELS.get(i));
+            chooseHome.addActionListener(e -> {
+                Location pin = DemoMapLayout.DROPOFFS.get(home);
+                String error = picker.validationError(pin);
+                if (error != null) {
+                    message.setText(error);
+                    message.setForeground(new Color(198, 40, 40));
+                    return;
+                }
+                picker.select(pin);
+                addressField.setText(DemoMapLayout.HOME_ADDRESS_LABELS.get(home));
+                updateState();
+            });
+            homes.add(chooseHome);
+        }
+        form.add(homes, BorderLayout.SOUTH);
         content.add(form, BorderLayout.BEFORE_FIRST_LINE);
 
         JPanel mapFrame = new JPanel(new BorderLayout());
@@ -203,6 +229,7 @@ public final class DeliveryPinDialog extends JDialog {
         }
 
         Location selected() { return selected; }
+        void select(Location location) { selected = location; invalid = null; repaint(); }
 
         String validationError(Location p) {
             return simulation.validateDropoff(p, restaurant, true);
