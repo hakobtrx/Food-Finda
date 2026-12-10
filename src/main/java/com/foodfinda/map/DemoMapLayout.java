@@ -10,4 +10,7 @@ public final class DemoMapLayout {
     public static final List<String> RIDER_NAMES = List.of("Ari", "Bea", "Chen", "Dia");
     public static final List<Location> RIDERS = List.of(new Location(2,11), new Location(10,12), new Location(18,3), new Location(7,8));
     public static final List<Location> DROPOFFS = List.of(new Location(5,12), new Location(13,2), new Location(17,6));
+    public static final List<String> HOME_LABELS = List.of("A", "B", "C");
+    public static final List<String> HOME_ADDRESS_LABELS = List.of(
+            "Node A \u00B7 123 Street", "Node B \u00B7 45 Garden Road", "Node C \u00B7 8 Market Lane");
 }
