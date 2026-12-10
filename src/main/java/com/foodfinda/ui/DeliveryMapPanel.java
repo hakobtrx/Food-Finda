@@ -14,6 +14,7 @@ import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
 
+@SuppressWarnings("serial")
 public final class DeliveryMapPanel extends JPanel {
     private static final Color YELLOW = new Color(253, 203, 65), INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107), BG = new Color(243, 243, 243);
     private static final Color MAP_BG = new Color(248, 250, 253);
@@ -439,6 +440,7 @@ public final class DeliveryMapPanel extends JPanel {
         };
     }
 
+    @SuppressWarnings("serial")
     private static final class RoundedPanel extends JPanel {
         final Color fill, border;
         final int arc;
@@ -457,6 +459,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
     }
 
+    @SuppressWarnings("serial")
     private final class MapView extends JPanel {
         private static final Location HUB = new Location(0, 0);
         private static final List<Location> JUNCTIONS = List.of(new Location(1,3), new Location(5,8), new Location(8,4),

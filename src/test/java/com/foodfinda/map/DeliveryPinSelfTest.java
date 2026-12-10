@@ -34,6 +34,6 @@ public final class DeliveryPinSelfTest {
         String blocked = sim.validateDropoff(unreachableOrBlocked, "Jollibee", true);
         check("blocked node is still rejected", blocked != null && blocked.contains("blocked"));
 
-        if (failures > 0) System.exit(1);
+        if (failures > 0) throw new AssertionError(failures + " delivery pin check(s) failed");
     }
 }
