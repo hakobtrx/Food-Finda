@@ -11,6 +11,7 @@ import java.awt.event.*;
 import java.awt.geom.*;
 import java.util.*;
 import java.util.List;
+import java.util.function.Consumer;
 
 public final class DeliveryMapPanel extends JPanel {
     private static final Color YELLOW = new Color(253, 203, 65), INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107), BG = new Color(243, 243, 243);
@@ -19,7 +20,9 @@ public final class DeliveryMapPanel extends JPanel {
     private static final Color NODE = new Color(180, 194, 211), SLOW_NODE = new Color(102, 143, 190);
     private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102), ROUTE = YELLOW;
     private final MapSimulation simulation;
-    private final MapView map = new MapView();
+    private final boolean addressPickerMode;
+    private final Consumer<Location> addressSelectionHandler;
+    private final MapView map;
     private final RoundedPanel live = new RoundedPanel(Color.WHITE, 16, new Color(232, 234, 232));
     private final JLabel message = new JLabel("Select a delivery zone or open node.");
     private final JComboBox<String> restaurant;
@@ -34,31 +37,55 @@ public final class DeliveryMapPanel extends JPanel {
     private JLabel tickLabel;
 
     public DeliveryMapPanel(MapSimulation sim) {
+        this(sim, null, null);
+    }
+
+    public DeliveryMapPanel(MapSimulation sim, String addressRestaurant, Consumer<Location> addressSelectionHandler) {
         simulation = sim;
-        setLayout(new BorderLayout(10, 10));
-        setBackground(BG);
+        this.addressPickerMode = addressSelectionHandler != null;
+        this.addressSelectionHandler = addressSelectionHandler == null ? p -> { } : addressSelectionHandler;
+        map = new MapView();
+        setLayout(new BorderLayout(addressPickerMode ? 0 : 10, addressPickerMode ? 0 : 10));
+        setBackground(addressPickerMode ? MAP_BG : BG);
         restaurant = new JComboBox<>(sim.restaurantNames().toArray(String[]::new));
-        buildLivePanel();
-        JScrollPane liveScroll = new JScrollPane(live);
-        liveScroll.setBorder(null);
-        liveScroll.getViewport().setBackground(Color.WHITE);
-        liveScroll.setPreferredSize(new Dimension(300, 0));
-        liveScroll.getVerticalScrollBar().setPreferredSize(new Dimension(10, 0));
-        liveScroll.putClientProperty("JScrollPane.smoothScrolling", true);
-        add(liveScroll, BorderLayout.EAST);
-        map.setMinimumSize(new Dimension(560, 360));
+        if (addressRestaurant != null) restaurant.setSelectedItem(addressRestaurant);
+        if (!addressPickerMode) {
+            buildLivePanel();
+            JScrollPane liveScroll = new JScrollPane(live);
+            liveScroll.setBorder(null);
+            liveScroll.getViewport().setBackground(Color.WHITE);
+            liveScroll.setPreferredSize(new Dimension(300, 0));
+            liveScroll.getVerticalScrollBar().setPreferredSize(new Dimension(10, 0));
+            liveScroll.putClientProperty("JScrollPane.smoothScrolling", true);
+            add(liveScroll, BorderLayout.EAST);
+        }
+        map.setMinimumSize(new Dimension(addressPickerMode ? 0 : 560, addressPickerMode ? 0 : 360));
+        if (addressPickerMode) map.setPreferredSize(new Dimension(700, 420));
         add(map, BorderLayout.CENTER);
-        add(buildControls(), BorderLayout.SOUTH);
+        if (!addressPickerMode) add(buildControls(), BorderLayout.SOUTH);
         tickTimer = new javax.swing.Timer(tickDelay, e -> { simulation.step(); notifyState(); });
         repaintTimer = new javax.swing.Timer(33, e -> map.repaint());
-        repaintTimer.start();
-        simulation.addChangeListener(this::refreshLive);
-        refreshLive();
+        if (!addressPickerMode) {
+            repaintTimer.start();
+            simulation.addChangeListener(this::refreshLive);
+            refreshLive();
+        }
     }
 
     public boolean isRunning() { return running; }
     public int tickCount() { return simulation.tickCount(); }
     public void addStateListener(Runnable listener) { listeners.add(listener); }
+
+    public String validateAddressHome(Location location) {
+        if (!DemoMapLayout.DROPOFFS.contains(location)) return "Only fixed home addresses Node A, Node B, and Node C can be selected.";
+        return simulation.validateDropoff(location, (String) restaurant.getSelectedItem(), true);
+    }
+
+    public Location selectedAddressHome() { return selection; }
+    public void selectAddressHome(Location location) {
+        selection = location != null && DemoMapLayout.DROPOFFS.contains(location) ? location : null;
+        map.repaint();
+    }
 
     public void start() {
         if (!running) {
@@ -469,6 +496,13 @@ public final class DeliveryMapPanel extends JPanel {
                 @Override public void mouseClicked(MouseEvent e) {
                     Location p = cellAt(e.getPoint());
                     if (p == null) return;
+                    if (addressPickerMode) {
+                        if (homeIndex(p) < 0) { invalid = p; invalidAt = System.currentTimeMillis(); }
+                        else invalid = null;
+                        addressSelectionHandler.accept(p);
+                        repaint();
+                        return;
+                    }
                     String err = simulation.validateDropoff(p, (String) restaurant.getSelectedItem());
                     String previewError = homeIndex(p) >= 0
                             ? simulation.validateDropoff(p, (String) restaurant.getSelectedItem(), true) : err;
@@ -490,6 +524,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private boolean selectable(Location p) {
+            if (addressPickerMode) return DemoMapLayout.DROPOFFS.contains(p) && validateAddressHome(p) == null;
             return !DemoMapLayout.RESTAURANTS.contains(p) && !DemoMapLayout.RIDERS.contains(p)
                     && (simulation.validateDropoff(p, (String) restaurant.getSelectedItem()) == null
                     || (homeIndex(p) >= 0 && simulation.validateDropoff(p, (String) restaurant.getSelectedItem(), true) == null));

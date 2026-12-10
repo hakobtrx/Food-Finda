@@ -1,6 +1,8 @@
 package com.foodfinda.ui;
 
 import com.foodfinda.map.MapSimulation;
+import com.foodfinda.map.DemoMapLayout;
+import com.foodfinda.map.DijkstraRouter;
 import com.foodfinda.resources.Resources;
 import com.foodfinda.models.FoodOrder;
 import com.foodfinda.models.Location;
@@ -268,8 +270,8 @@ public final class MainWindow {
             RoundedPanel details=new RoundedPanel(new Color(247,248,251),22,null,0);details.setLayout(new GridLayout(1,3,0,0));
             JPanel customer=orderDetailCell("Customer",order.getCustomerName(),"customer.png");
             boolean demoAddress="Demo address".equals(order.getDeliveryAddress());
-            JPanel address=orderDetailCell(demoAddress?"Address":"Delivery address",demoAddress?order.getDeliveryLocation().toString():order.getDeliveryAddress(),"location.png");
-            if(!demoAddress){address.add(Box.createVerticalStrut(3));JLabel dropoff=label("Drop-off: "+order.getDeliveryLocation(),12,false,MUTED);dropoff.setAlignmentX(Component.LEFT_ALIGNMENT);address.add(dropoff);}
+            JPanel address=orderDetailCell(demoAddress?"Address":"Delivery address",demoAddress?homeAddress(order.getDeliveryLocation()):order.getDeliveryAddress(),"location.png");
+            if(!demoAddress){address.add(Box.createVerticalStrut(3));JLabel dropoff=label("Drop-off: "+homeAddress(order.getDeliveryLocation()),12,false,MUTED);dropoff.setAlignmentX(Component.LEFT_ALIGNMENT);address.add(dropoff);}
             String riderDetails=order.getStatus()==OrderStatus.CANCELLED?"No active delivery":rider+(order.getRider()==null?"":" · "+remaining+" cells remaining");
             JPanel riderCell=orderDetailCell("Rider",riderDetails,"rider.png");
             customer.setBorder(new EmptyBorder(15,17,15,14));address.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,1,0,1,new Color(225,228,234)),new EmptyBorder(15,17,15,17)));riderCell.setBorder(new EmptyBorder(15,17,15,14));details.add(customer);details.add(address);details.add(riderCell);
@@ -346,7 +348,7 @@ public final class MainWindow {
         JLabel restaurant=label(o.getRestaurant().name(),14,false,MUTED);restaurant.setAlignmentX(Component.LEFT_ALIGNMENT);receipt.add(restaurant);receipt.add(Box.createVerticalStrut(14));
         receipt.add(receiptEntry("Placed",o.getPlacedAt().format(DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a"))));
         receipt.add(receiptEntry("Items",o.getItem()));receipt.add(receiptEntry("Customer",o.getCustomerName()));receipt.add(receiptEntry("Phone",blankValue(o.getCustomerPhone())));
-        String address="Demo address".equals(o.getDeliveryAddress())?o.getDeliveryLocation().toString():o.getDeliveryAddress();receipt.add(receiptEntry("Address",address));
+        String address="Demo address".equals(o.getDeliveryAddress())?homeAddress(o.getDeliveryLocation()):o.getDeliveryAddress();receipt.add(receiptEntry("Address",address));
         if(o.getDeliveryNote()!=null&&!o.getDeliveryNote().isBlank())receipt.add(receiptEntry("Delivery note",o.getDeliveryNote()));
         receipt.add(receiptEntry("Amount",money(o.getTotal())));receipt.add(receiptEntry("Payment method",o.getPaymentMethod()));receipt.add(receiptEntry("Status",statusName(o.getStatus())));
         receipt.setPreferredSize(new Dimension(440,receipt.getPreferredSize().height));JOptionPane.showMessageDialog(frame,receipt,"Order receipt",JOptionPane.PLAIN_MESSAGE);
@@ -366,7 +368,9 @@ public final class MainWindow {
     private String deliverySummaryText(){return savedAddress==null||savedAddress.isBlank()?"Not set yet - you will pin it at checkout":savedAddress;}
     private String restaurantForPin(){return cartRestaurant!=null?cartRestaurant.name:selected.name;}
     private boolean editDeliveryPin(String restaurant){DeliveryPinDialog.Result result=new DeliveryPinDialog(frame,mapSimulation,restaurant,savedAddress,savedPin).open();if(result==null)return false;savedAddress=result.address();savedPin=result.pin();persistDeliveryPin();refreshCheckout();refreshSettings();return true;}
-    private void refreshSettings(){if(settingsAddressLabel==null)return;settingsAddressLabel.setText(savedAddress==null||savedAddress.isBlank()?"No delivery address saved yet.":savedAddress);settingsPinLabel.setText(savedPin==null?"Choose a pin on the map at your first checkout.":"Pinned at "+savedPin.x()+", "+savedPin.y()+". New orders use this pin.");}
+    private void refreshSettings(){if(settingsAddressLabel==null)return;settingsAddressLabel.setText(savedAddress==null||savedAddress.isBlank()?"No delivery address saved yet.":savedAddress);settingsPinLabel.setText(savedPin==null?"Choose Node A, Node B, or Node C at checkout.":!DemoMapLayout.DROPOFFS.contains(savedPin)?"Choose a fixed home to replace the saved pin.":"Pinned to "+pinnedHomeSummary(savedPin,restaurantForPin())+". New orders use this pin.");}
+    private String homeAddress(Location pin){int i=DemoMapLayout.DROPOFFS.indexOf(pin);return i<0?"Fixed delivery node":DemoMapLayout.HOME_ADDRESS_LABELS.get(i);}
+    private String pinnedHomeSummary(Location pin,String restaurant){int ri=DemoMapLayout.RESTAURANT_NAMES.indexOf(restaurant);int hi=DemoMapLayout.DROPOFFS.indexOf(pin);if(ri<0||hi<0)return homeAddress(pin);int cost=new DijkstraRouter().route(mapSimulation.grid(),DemoMapLayout.RESTAURANTS.get(ri),pin).totalCost();return homeAddress(pin)+" "+String.format(Locale.ROOT,"\u00B7 %.1f km \u00B7 %d min",cost*.25,cost*2);}
     private void addToCart(FoodItem item,int quantity,String size,double sizeExtra,List<String> addOns){if(quantity<=0)return;if(cartRestaurant!=null&&!cartRestaurant.name.equals(selected.name)&&!cart.isEmpty()){int answer=JOptionPane.showConfirmDialog(frame,"Clear the cart and start a new order from "+selected.name+"?","Change restaurant",JOptionPane.YES_NO_OPTION);if(answer!=JOptionPane.YES_OPTION)return;cart.clear();}cartRestaurant=selected;String customization=(size.equals("Regular")&&addOns.isEmpty())?"":size+(addOns.isEmpty()?"":" · "+String.join(", ",addOns));String productKey=selected.name+"::"+item.category+"::"+item.name+"::"+item.image;BigDecimal unitPrice=BigDecimal.valueOf(item.price).add(BigDecimal.valueOf(sizeExtra)).add(BigDecimal.valueOf(addOns.size()*20L));CartLine line=cart.stream().filter(x->x.productKey.equals(productKey)&&x.customization.equals(customization)).findFirst().orElse(null);if(line==null)cart.add(new CartLine(productKey,item,quantity,customization,unitPrice));else line.quantity=Math.addExact(line.quantity,quantity);refreshCartState();}
     private void refreshCartState(){if(cart.isEmpty())cartRestaurant=null;updateCartCount();refreshMenu();refreshCheckout();rebuildSidebar();}
     private JButton dialogCloseButton(String accessibleName,Runnable closeAction){boolean[] hovered={false};JButton button=new JButton("×"){@Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);if(hovered[0]){g.setColor(new Color(245,246,247));g.fillOval(1,1,getWidth()-2,getHeight()-2);}g.setColor(getForeground());g.setFont(getFont());FontMetrics metrics=g.getFontMetrics();String text=getText();g.drawString(text,(getWidth()-metrics.stringWidth(text))/2,(getHeight()-metrics.getHeight())/2+metrics.getAscent());g.dispose();}};button.setFont(font(20,false));button.setForeground(MUTED);button.setContentAreaFilled(false);button.setOpaque(false);button.setBorderPainted(false);button.setFocusPainted(false);button.setPreferredSize(new Dimension(30,30));button.setMinimumSize(new Dimension(30,30));button.setMaximumSize(new Dimension(30,30));button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));button.getAccessibleContext().setAccessibleName(accessibleName);button.addMouseListener(new MouseAdapter(){@Override public void mouseEntered(MouseEvent e){hovered[0]=true;button.repaint();}@Override public void mouseExited(MouseEvent e){hovered[0]=false;button.repaint();}});button.addActionListener(e->closeAction.run());return button;}
@@ -456,7 +460,7 @@ public final class MainWindow {
         if(name.isBlank()||phone.isBlank()||digits<7){JOptionPane.showMessageDialog(frame,"Enter your name and a valid phone number (at least 7 digits).","Check delivery details",JOptionPane.WARNING_MESSAGE);return;}
         FoodPlace place=cartRestaurant;
         if(place==null||!mapSimulation.restaurantNames().contains(place.name)){JOptionPane.showMessageDialog(frame,"The selected restaurant is unavailable in the delivery map.","Could not place order",JOptionPane.ERROR_MESSAGE);return;}
-        if(savedPin==null||savedAddress==null||savedAddress.isBlank()){
+        if(savedPin==null||!DemoMapLayout.DROPOFFS.contains(savedPin)||savedAddress==null||savedAddress.isBlank()){
             if(!editDeliveryPin(place.name)){JOptionPane.showMessageDialog(frame,"Pin your delivery address on the map to place your order.","Delivery address needed",JOptionPane.WARNING_MESSAGE);return;}
         }
         if(savedAddress==null||savedAddress.isBlank()){JOptionPane.showMessageDialog(frame,"Enter your delivery address.","Check delivery details",JOptionPane.WARNING_MESSAGE);return;}
