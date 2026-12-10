@@ -201,6 +201,7 @@ public final class DeliveryPinDialog extends JDialog {
             this.restaurant = restaurant;
             setBackground(MAP_BG);
             setPreferredSize(new Dimension(700, 420));
+            setToolTipText("");
             if (initialPin != null && validationError(initialPin) == null) selected = initialPin;
             addMouseMotionListener(new MouseMotionAdapter() {
                 @Override public void mouseMoved(MouseEvent e) {
@@ -235,6 +236,14 @@ public final class DeliveryPinDialog extends JDialog {
 
         String validationError(Location p) {
             return simulation.validateDropoff(p, restaurant, true);
+        }
+
+        @Override public String getToolTipText(MouseEvent e) {
+            Location p = cellAt(e.getPoint());
+            if (p == null) return null;
+            int home = simulation.dropoffs().indexOf(p);
+            String node = home < 0 ? "Node" : "Node " + DemoMapLayout.HOME_LABELS.get(home);
+            return node + " " + p;
         }
 
         private Location cellAt(Point p) {

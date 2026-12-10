@@ -544,13 +544,9 @@ public final class DeliveryMapPanel extends JPanel {
         @Override public String getToolTipText(MouseEvent e) {
             Location p = cellAt(e.getPoint());
             if (p == null) return null;
-            String terrain = switch (simulation.grid().terrain(p)) {
-                case ROAD -> "Road";
-                case SLOW_ROAD -> "Slow road";
-                case BLOCKED -> "Blocked";
-            };
             int home = simulation.dropoffs().indexOf(p);
-            return home < 0 ? p + " / " + terrain : DemoMapLayout.HOME_ADDRESS_LABELS.get(home) + " / " + terrain;
+            String node = home < 0 ? "Node" : "Node " + DemoMapLayout.HOME_LABELS.get(home);
+            return node + " " + p;
         }
 
         void layoutGraph() {
