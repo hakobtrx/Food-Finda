@@ -33,6 +33,7 @@ public final class DeliveryPinDialog extends JDialog {
     private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102);
 
     private final JTextField addressField;
+    private final MapSimulation simulation;
     private final PickerMap picker;
     private final JLabel message;
     private final JButton save;
@@ -41,6 +42,7 @@ public final class DeliveryPinDialog extends JDialog {
     public DeliveryPinDialog(JFrame owner, MapSimulation simulation, String restaurant, String address, Location initialPin) {
         super(owner, "Set delivery address", true);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        this.simulation = simulation;
         this.addressField = new JTextField(address == null ? "" : address);
         this.picker = new PickerMap(simulation, restaurant, initialPin);
         this.message = new JLabel("Click an open node to place your delivery pin.");
@@ -99,13 +101,13 @@ public final class DeliveryPinDialog extends JDialog {
         homesLabel.setForeground(MUTED);
         homesLabel.setFont(new Font("Poppins", Font.PLAIN, 12));
         homes.add(homesLabel);
-        for (int i = 0; i < DemoMapLayout.DROPOFFS.size(); i++) {
+        for (int i = 0; i < simulation.dropoffs().size(); i++) {
             final int home = i;
             JButton chooseHome = UiStyles.secondary(DemoMapLayout.HOME_ADDRESS_LABELS.get(i));
             chooseHome.setToolTipText("Use fixed delivery address " + DemoMapLayout.HOME_ADDRESS_LABELS.get(i));
             chooseHome.getAccessibleContext().setAccessibleName("Select fixed home Node " + DemoMapLayout.HOME_LABELS.get(i));
             chooseHome.addActionListener(e -> {
-                Location pin = DemoMapLayout.DROPOFFS.get(home);
+                Location pin = simulation.dropoffs().get(home);
                 String error = picker.validationError(pin);
                 if (error != null) {
                     message.setText(error);
@@ -295,8 +297,8 @@ public final class DeliveryPinDialog extends JDialog {
                     .filter(o -> o.getStatus() != OrderStatus.DELIVERED && o.getStatus() != OrderStatus.CANCELLED)
                     .forEach(o -> pins.add(o.getDeliveryLocation()));
             for (Location p : pins) marker(g, p, DROPOFF, "D");
-            for (int i = 0; i < DemoMapLayout.RESTAURANTS.size(); i++) {
-                marker(g, DemoMapLayout.RESTAURANTS.get(i), RESTAURANT, DemoMapLayout.RESTAURANT_NAMES.get(i).substring(0, 1));
+            for (int i = 0; i < simulation.restaurants().size(); i++) {
+                marker(g, simulation.restaurants().get(i).location(), RESTAURANT, DemoMapLayout.RESTAURANT_NAMES.get(i).substring(0, 1));
             }
             for (RiderAgent a : simulation.riders()) {
                 double[] c = center(a.location());

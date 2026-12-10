@@ -21,7 +21,7 @@ public final class DeliveryMapPanel extends JPanel {
     private final MapSimulation simulation;
     private final MapView map = new MapView();
     private final RoundedPanel live = new RoundedPanel(Color.WHITE, 16, new Color(232, 234, 232));
-    private final JLabel message = new JLabel("Select a delivery zone or open node.");
+    private final JLabel message = new JLabel("Select an open node, or drag a marker to move it.");
     private final JComboBox<String> restaurant;
     private final JCheckBox urgent = new JCheckBox("Urgent");
     private final JButton place = primaryButton("Place demo order");
@@ -138,7 +138,7 @@ public final class DeliveryMapPanel extends JPanel {
             selection = null;
             place.setEnabled(false);
             simulation.reset();
-            message.setText("Select a delivery zone or open node.");
+            message.setText("Select an open node, or drag a marker to move it.");
             clearError();
             map.repaint();
             notifyState();
@@ -435,24 +435,31 @@ public final class DeliveryMapPanel extends JPanel {
         private int pad = 24;
         private double graphLeft, graphTop, graphWidth, graphHeight, cell;
         private final ArrayList<Rectangle> textBounds = new ArrayList<>();
-        private final List<List<Location>> visualLinks = List.of(
-                List.of(HUB, DemoMapLayout.RESTAURANTS.get(0)),
-                List.of(HUB, DemoMapLayout.DROPOFFS.get(0)),
-                List.of(DemoMapLayout.RESTAURANTS.get(0), DemoMapLayout.DROPOFFS.get(0)),
-                List.of(DemoMapLayout.RESTAURANTS.get(0), DemoMapLayout.DROPOFFS.get(1)),
-                List.of(DemoMapLayout.DROPOFFS.get(1), DemoMapLayout.RESTAURANTS.get(2)),
-                List.of(DemoMapLayout.RESTAURANTS.get(2), DemoMapLayout.RESTAURANTS.get(1)),
-                List.of(DemoMapLayout.RESTAURANTS.get(1), DemoMapLayout.DROPOFFS.get(2)),
-                List.of(DemoMapLayout.DROPOFFS.get(2), DemoMapLayout.RESTAURANTS.get(0)),
-                List.of(DemoMapLayout.DROPOFFS.get(0), DemoMapLayout.RESTAURANTS.get(2)),
-                List.of(DemoMapLayout.DROPOFFS.get(1), DemoMapLayout.DROPOFFS.get(2)),
+        private List<List<Location>> visualLinks() {
+            List<Location> restaurants = simulation.restaurants().stream().map(Restaurant::location).toList();
+            List<Location> homes = simulation.dropoffs();
+            return List.of(
+                List.of(HUB, restaurants.get(0)),
+                List.of(HUB, homes.get(0)),
+                List.of(restaurants.get(0), homes.get(0)),
+                List.of(restaurants.get(0), homes.get(1)),
+                List.of(homes.get(1), restaurants.get(2)),
+                List.of(restaurants.get(2), restaurants.get(1)),
+                List.of(restaurants.get(1), homes.get(2)),
+                List.of(homes.get(2), restaurants.get(0)),
+                List.of(homes.get(0), restaurants.get(2)),
+                List.of(homes.get(1), homes.get(2)),
                 List.of(JUNCTIONS.get(0), JUNCTIONS.get(2)),
                 List.of(JUNCTIONS.get(2), JUNCTIONS.get(3)),
                 List.of(JUNCTIONS.get(3), JUNCTIONS.get(4)),
                 List.of(JUNCTIONS.get(0), JUNCTIONS.get(1)),
                 List.of(JUNCTIONS.get(1), JUNCTIONS.get(5)));
+        }
         private Location invalid, hover;
+        private Anchor dragging;
+        private boolean suppressClick;
         private long invalidAt;
+        private record Anchor(String type, int index) { }
 
         MapView() {
             setBackground(MAP_BG);
@@ -460,13 +467,24 @@ public final class DeliveryMapPanel extends JPanel {
             addMouseMotionListener(new MouseMotionAdapter() {
                 @Override public void mouseMoved(MouseEvent e) {
                     hover = cellAt(e.getPoint());
-                    setCursor(hover != null && selectable(hover) ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
+                    setCursor(anchorAt(hover) != null || hover != null && selectable(hover) ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
                     repaint();
                 }
+                @Override public void mouseDragged(MouseEvent e) { if(dragging!=null){hover=cellAt(e.getPoint());repaint();} }
             });
             addMouseListener(new MouseAdapter() {
                 @Override public void mouseExited(MouseEvent e) { hover = null; repaint(); }
+                @Override public void mousePressed(MouseEvent e) { dragging=anchorAt(cellAt(e.getPoint())); }
+                @Override public void mouseReleased(MouseEvent e) {
+                    if(dragging==null)return;
+                    Location destination=cellAt(e.getPoint()); Anchor moved=dragging; dragging=null;
+                    suppressClick=true;
+                    if(destination!=null){String error=simulation.moveAnchor(moved.type(),moved.index(),destination);message.setText(error==null?"Location updated to "+destination+".":error);if(error!=null)setError(error);else clearError();}
+                    repaint();
+                }
                 @Override public void mouseClicked(MouseEvent e) {
+                    if(suppressClick){suppressClick=false;return;}
+                    if(anchorAt(cellAt(e.getPoint()))!=null)return;
                     Location p = cellAt(e.getPoint());
                     if (p == null) return;
                     String err = simulation.validateDropoff(p, (String) restaurant.getSelectedItem());
@@ -489,13 +507,21 @@ public final class DeliveryMapPanel extends JPanel {
             });
         }
 
+        private Anchor anchorAt(Location p) {
+            if(p==null)return null;
+            int i=simulation.dropoffs().indexOf(p);if(i>=0)return new Anchor("home",i);
+            i=simulation.restaurants().stream().map(Restaurant::location).toList().indexOf(p);if(i>=0)return new Anchor("restaurant",i);
+            List<RiderAgent> riders=simulation.riders();for(i=0;i<riders.size();i++)if(riders.get(i).location().equals(p))return new Anchor("rider",i);
+            return null;
+        }
+
         private boolean selectable(Location p) {
-            return !DemoMapLayout.RESTAURANTS.contains(p) && !DemoMapLayout.RIDERS.contains(p)
+            return !simulation.restaurants().stream().map(Restaurant::location).toList().contains(p) && simulation.riders().stream().noneMatch(r->r.location().equals(p))
                     && (simulation.validateDropoff(p, (String) restaurant.getSelectedItem()) == null
                     || (homeIndex(p) >= 0 && simulation.validateDropoff(p, (String) restaurant.getSelectedItem(), true) == null));
         }
 
-        private int homeIndex(Location p) { return DemoMapLayout.DROPOFFS.indexOf(p); }
+        private int homeIndex(Location p) { return simulation.dropoffs().indexOf(p); }
         private String zoneName(Location p) {
             int i = homeIndex(p);
             return i < 0 ? "Node " + p : "Node " + DemoMapLayout.HOME_LABELS.get(i);
@@ -523,7 +549,7 @@ public final class DeliveryMapPanel extends JPanel {
                 case SLOW_ROAD -> "Slow road";
                 case BLOCKED -> "Blocked";
             };
-            int home = DemoMapLayout.DROPOFFS.indexOf(p);
+            int home = simulation.dropoffs().indexOf(p);
             return home < 0 ? p + " / " + terrain : DemoMapLayout.HOME_ADDRESS_LABELS.get(home) + " / " + terrain;
         }
 
@@ -555,12 +581,12 @@ public final class DeliveryMapPanel extends JPanel {
                     orderPins.add(order.getDeliveryLocation());
                 }
             }
-            for (int i = 0; i < DemoMapLayout.DROPOFFS.size(); i++) {
-                marker(g, DemoMapLayout.DROPOFFS.get(i), new Color(239, 145, 20), DemoMapLayout.HOME_LABELS.get(i));
+            for (int i = 0; i < simulation.dropoffs().size(); i++) {
+                marker(g, simulation.dropoffs().get(i), new Color(239, 145, 20), DemoMapLayout.HOME_LABELS.get(i));
             }
-            for (Location d : orderPins) if (!DemoMapLayout.DROPOFFS.contains(d)) marker(g, d, DROPOFF, "D");
-            for (int i = 0; i < DemoMapLayout.RESTAURANTS.size(); i++) {
-                marker(g, DemoMapLayout.RESTAURANTS.get(i), RESTAURANT, List.of("JB", "Mc", "MI").get(i));
+            for (Location d : orderPins) if (!simulation.dropoffs().contains(d)) marker(g, d, DROPOFF, "D");
+            for (int i = 0; i < simulation.restaurants().size(); i++) {
+                marker(g, simulation.restaurants().get(i).location(), RESTAURANT, List.of("JB", "Mc", "MI").get(i));
             }
             marker(g, HUB, new Color(39, 44, 52), "H");
             paintRiders(g);
@@ -591,7 +617,7 @@ public final class DeliveryMapPanel extends JPanel {
         private void paintCrossLinks(Graphics2D g) {
             g.setColor(new Color(154, 181, 213, 170));
             g.setStroke(new BasicStroke(1.35f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            for (List<Location> link : visualLinks) {
+            for (List<Location> link : visualLinks()) {
                 double[] a = center(link.get(0)), b = center(link.get(1));
                 g.draw(new Line2D.Double(a[0], a[1], b[0], b[1]));
             }
@@ -672,7 +698,7 @@ public final class DeliveryMapPanel extends JPanel {
         private Location restaurantLocation() {
             String name = (String) restaurant.getSelectedItem();
             int i = DemoMapLayout.RESTAURANT_NAMES.indexOf(name);
-            return i < 0 ? DemoMapLayout.RESTAURANTS.get(0) : DemoMapLayout.RESTAURANTS.get(i);
+            return i < 0 ? simulation.restaurants().get(0).location() : simulation.restaurants().get(i).location();
         }
 
         private void paintRiders(Graphics2D g) {
@@ -760,11 +786,11 @@ public final class DeliveryMapPanel extends JPanel {
             ArrayList<String> labels = new ArrayList<>();
             ArrayList<Location> locations = new ArrayList<>();
             labels.add("Dispatch hub"); locations.add(HUB);
-            for (int i = 0; i < DemoMapLayout.RESTAURANTS.size(); i++) {
-                labels.add(DemoMapLayout.RESTAURANT_NAMES.get(i)); locations.add(DemoMapLayout.RESTAURANTS.get(i));
+            for (int i = 0; i < simulation.restaurants().size(); i++) {
+                labels.add(DemoMapLayout.RESTAURANT_NAMES.get(i)); locations.add(simulation.restaurants().get(i).location());
             }
-            for (int i = 0; i < DemoMapLayout.DROPOFFS.size(); i++) {
-                labels.add("Node " + DemoMapLayout.HOME_LABELS.get(i)); locations.add(DemoMapLayout.DROPOFFS.get(i));
+            for (int i = 0; i < simulation.dropoffs().size(); i++) {
+                labels.add("Node " + DemoMapLayout.HOME_LABELS.get(i)); locations.add(simulation.dropoffs().get(i));
             }
             ArrayList<Rectangle> used = textBounds;
             g.setFont(getFont().deriveFont(Font.BOLD, 10f));
