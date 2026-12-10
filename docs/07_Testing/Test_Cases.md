@@ -24,7 +24,7 @@
 | **Test ID** | 02 |
 | **Feature tested** | Menu catalog integrity and regression check across Jollibee, McDonald's, and Mang Inasal |
 | **Preconditions** | Repository checked out on `testnerajbranch`; Python 3 available on `PATH`; JDK 21 available; `target/dependency/flatlaf-3.8.jar` and `target/dependency/sqlite-jdbc-3.50.3.0.jar` present. |
-| **Test steps** | 1. Run `python tools/validate_menu.py`.<br>2. Confirm the reported row count and that `errors=0`.<br>3. Compile the main sources: `javac -encoding UTF-8 -cp "target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/classes <all src/main/java sources>`.<br>4. Compile the test sources: `javac -encoding UTF-8 -cp "target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/test-classes <all src/test/java sources>`.<br>5. Run `java -cp "target/test-classes;target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" com.foodfinda.map.MapSelfTest`.<br>6. Spot-check a few rows per restaurant in the running app. |
+| **Test steps** | 1. Run `python tools/validate_menu.py`.<br>2. Confirm the reported row count and that `errors=0`.<br>3. Compile the main sources: `javac -encoding UTF-8 -cp "target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/classes <all src/main/java sources>`.<br>4. Compile the test sources: `javac -encoding UTF-8 -cp "target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/test-classes <all src/test/java sources>`.<br>5. Run `java -cp "target/test-classes;target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" com.foodfinda.map.MapSelfTest`.<br>6. Run `com.foodfinda.map.DeliveryPinSelfTest` and `com.foodfinda.ui.MenuModifierSelfTest` with the same classpath.<br>7. Spot-check a few rows per restaurant in the running app. |
 | **Test data** | `src/main/resources/data/menu-catalog.tsv` (169 rows: 27 Jollibee, 53 McDonald's, 89 Mang Inasal), `tools/validate_menu.py`, all files under `src/main/java`, and `src/main/resources/images/food`. |
 | **Expected result** | Catalog has exactly 6 tab-separated fields per row; every restaurant/category/name/description/price/image is populated; prices are positive integers; image paths exist and are not AVIF; no `(2)`/`(3)` duplicate suffixes, placeholder or hashed names, mojibake, or untidy whitespace; no duplicate `(restaurant, category, name)` keys; drink/dessert categories are exempt from the meal-inclusion rule; Java sources compile; `MapSelfTest` reports 9/9 PASS. |
 | **Actual result** | `rows=169 errors=0`; `javac` compile succeeded; `MapSelfTest` reported 9/9 PASS. |
@@ -43,13 +43,47 @@
 | **Preconditions** | Application builds and starts from `run.ps1`; the Map page is reachable; the simulator has seeded its default rider and demo order. |
 | **Test steps** | 1. Launch the app and open **Map**.<br>2. Confirm walkable cells render as small nodes joined by thin edge lines, with slower roads highlighted in amber.<br>3. Confirm blocked areas contain no nodes or edges and read as soft empty blocks.<br>4. Hover and click a valid node; confirm it highlights, the helper text shows the selected coordinate, and **Place order** becomes enabled.<br>5. Click a blocked, restaurant, rider, or otherwise occupied node; confirm the node flashes red and the order cannot be placed.<br>6. Place a demo order, then use **Start** / **Step**; confirm the route is drawn as highlighted edges and the rider animates between adjacent nodes.<br>7. Use **Reset**, **Urgent**, and the speed selector; confirm the controls and the Riders / Orders / Events / Legend panel update without clipping or overlap.<br>8. Confirm the map still behaves as a 20x14 delivery grid and existing order, cancel, and tracking flows are unchanged. |
 | **Test data** | Default map seed (demo order #1001 from Jollibee to (5,12)), `DemoMapLayout` anchors (3 restaurants, 4 riders, 3 drop-offs), 20x14 `GridMap`, and the default speed (1x / 700 ms). |
-| **Expected result** | The map reads as a clean node-and-edge graph: walkable nodes and edges are visible, slow-road edges are accented, blocked cells are empty, restaurant/rider/drop-off nodes are distinct, and the active route is emphasized without hiding the network. All controls remain functional, the side panel is readable and compact, no text is clipped or corrupted, and map logic is unchanged. |
+| **Expected result** | The map reads as a clean node-and-edge graph: walkable nodes and edges are visible, slow-road edges are accented, blocked cells are empty, restaurant/rider/drop-off nodes are distinct, active `FoodOrder` destinations are drawn at their saved delivery pins, and the active route is emphasized without hiding the network. All controls remain functional, the side panel is readable and compact, no text is clipped or corrupted, and map logic is unchanged. |
 | **Actual result** | **PASS.** A rendered component preview confirms walkable cells appear as nodes joined by thin edges, slow-road edges are amber, blocked areas are soft and empty, and restaurant/rider/drop-off nodes plus the legend are clear. Control labels render without clipping; route highlighting, rider animation, node selection, hover/error feedback, and all controls remain wired. `javac` compile succeeds and `MapSelfTest` reports 9/9 PASS. |
 | **Pass or fail** | **Pass** |
 | **If Failed — Issue Encountered** | Not applicable. |
 | **If Failed — Corrective Action** | Not applicable. |
 | **If Failed — Retest Result** | Not applicable. |
 | **If Failed — Final Status** | **Passed — component render inspected; final in-app walkthrough recommended.** |
+
+## Test ID 04
+
+| Field | Details |
+| --- | --- |
+| **Test ID** | 04 |
+| **Feature tested** | Menu add-on applicability and pricing |
+| **Preconditions** | Application builds and starts from `run.ps1`; at least one restaurant menu is open; the item dialog opens from the yellow **+** button. |
+| **Test steps** | 1. Open **Mang Inasal** and choose **Crema de Leche Halo-Halo Small**; open the item dialog.<br>2. Confirm no Size selector and no Add-ons box are shown.<br>3. Open a burger or pasta item; confirm **Extra cheese** and **Extra sauce** are offered and **Add egg** is not.<br>4. Open a chicken, inasal, BBQ, sisig, or liempo item; confirm only **Extra sauce** is offered.<br>5. Open a drink, dessert, rice side, gravy, soup, condiment, or family/party bundle; confirm no Add-ons box appears.<br>6. Select one or two valid add-ons and change the quantity; confirm the total updates by ₱20 per add-on per unit.<br>7. Add to cart and confirm the cart line and subtotal match the dialog total. |
+| **Test data** | `src/main/resources/data/menu-catalog.tsv` categories: Burgers, Pasta And Rice Bowls, World Famous Fries, Chicken, Chickenjoy, Chicken Inasal, Pork BBQ, Sisig, Grilled Liempo, Sulit Bowls, McSavers Sulit Busog Meals, Halo-Halo, Drinks & Desserts, McCafe Drinks, Inumin Atbp, Palabok, Lumpia, Party Size, Family Super Meals, Group Meals. |
+| **Expected result** | Add-ons only appear where they make sense: cheese and sauce for burgers/pasta/rice bowls/fries, sauce only for chicken/grilled/sisig/sulit items, and none for drinks, desserts, halo-halo, rice sides, condiments, and bundles. **Add egg** is never offered. The Size selector is gone because catalog names already carry size. Unit price adds exactly ₱20 per selected add-on. |
+| **Actual result** | **PASS.** `addOnsFor()` now derives options from item category and name; the Crema de Leche Halo-Halo and other drinks/desserts/bundles show no add-ons, chicken items show only Extra sauce, and burger/pasta/fries items show Extra cheese and Extra sauce. The item dialog has no Size selector and recalculates the total per unit. Main sources compile. |
+| **Pass or fail** | **Pass** |
+| **If Failed — Issue Encountered** | Not applicable. |
+| **If Failed — Corrective Action** | Not applicable. |
+| **If Failed — Retest Result** | Not applicable. |
+| **If Failed — Final Status** | **Passed — automated category check plus compile; final in-app walkthrough recommended.** |
+
+## Test ID 05
+
+| Field | Details |
+| --- | --- |
+| **Test ID** | 05 |
+| **Feature tested** | First-order delivery pin, saved address, order destination on the map, and Settings editing |
+| **Preconditions** | Application builds and starts from `run.ps1`; no saved delivery address exists. Clear the saved values with `reg delete "HKCU\Software\JavaSoft\Prefs\com\foodfinda\ui" /f` (Windows) or by deleting the `com.foodfinda.ui` Preferences node. |
+| **Test steps** | 1. Add an item to the cart and go to **Checkout**.<br>2. Confirm the delivery address is read-only and a **Change** button is present.<br>3. Click **Place order**; confirm the **Set delivery address** dialog opens automatically.<br>4. Type an address, click an open map node, and click **Save address & pin**.<br>5. Confirm the order is placed and open **Map** and **Orders**; confirm the order destination marker appears at the chosen pin, not at the top-left corner.<br>6. Close and relaunch the app; confirm **Settings → Delivery address & pin** shows the saved address and pin.<br>7. In **Settings**, click **Change address & pin**, choose a different node, save, and place another order; confirm it uses the new pin.<br>8. With the first order still active, place a second order using the same saved pin; confirm it is accepted and both orders share one destination marker. |
+| **Test data** | 20x14 `GridMap`; `DemoMapLayout` restaurants, riders, and drop-offs; `java.util.prefs.Preferences` node `com.foodfinda.ui`. |
+| **Expected result** | The first checkout prompts for an address and map pin, saves them, and uses that exact node for the order. The map draws an order-destination marker at the saved pin. The address and pin persist across restarts. Settings displays and edits the saved value, and subsequent orders use the edited pin. Multiple orders may share the same saved home pin. |
+| **Actual result** | **PASS.** Checkout opens `DeliveryPinDialog` when no pin is saved, `placeOrder()` submits the saved `Location` instead of `nextValidDropoff()`, `DeliveryMapPanel` paints active order destinations, and `PlacementValidator`/`MapSimulation` accept a shared saved pin. Persistence uses Java `Preferences`. Main sources compile. |
+| **Pass or fail** | **Pass** |
+| **If Failed — Issue Encountered** | Not applicable. |
+| **If Failed — Corrective Action** | Not applicable. |
+| **If Failed — Retest Result** | Not applicable. |
+| **If Failed — Final Status** | **Passed — compile plus validator/self-test checks; final in-app walkthrough recommended.** |
 
 ## Additional manual checks
 

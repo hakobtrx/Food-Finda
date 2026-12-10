@@ -257,7 +257,8 @@ public final class DeliveryMapPanel extends JPanel {
                 int remain = agent == null ? 0 : Math.max(0, agent.path().size() - agent.pathIndex());
                 String rider = o.getRider() == null ? "Pending" : o.getRider().getName();
                 live.add(html("<b>#" + o.getId() + "</b> · " + esc(o.getRestaurant().name()) + "<br>"
-                        + orderStatusName(o.getStatus()) + " · " + esc(rider) + " · " + remain + " nodes left", 250));
+                        + orderStatusName(o.getStatus()) + " · " + esc(rider) + " · " + remain + " nodes left<br>"
+                        + "Drop-off " + o.getDeliveryLocation(), 250));
                 live.add(Box.createVerticalStrut(6));
             }
         }
@@ -282,7 +283,7 @@ public final class DeliveryMapPanel extends JPanel {
         legend.add(legendItem("Route", ROUTE, 1));
         legend.add(legendItem("Restaurant", RESTAURANT, 2));
         legend.add(legendItem("Rider", RIDER, 0));
-        legend.add(legendItem("Drop-off", DROPOFF, 2));
+        legend.add(legendItem("Order drop-off", DROPOFF, 2));
         legend.add(legendItem("Selected", YELLOW, 3));
         live.add(legend);
 
@@ -491,7 +492,13 @@ public final class DeliveryMapPanel extends JPanel {
             paintEdges(g);
             paintNodes(g);
             paintRoutes(g);
-            for (Location d : DemoMapLayout.DROPOFFS) marker(g, d, DROPOFF, "D");
+            Set<Location> orderPins = new LinkedHashSet<>();
+            for (FoodOrder order : simulation.orders()) {
+                if (order.getStatus() != OrderStatus.DELIVERED && order.getStatus() != OrderStatus.CANCELLED) {
+                    orderPins.add(order.getDeliveryLocation());
+                }
+            }
+            for (Location d : orderPins) marker(g, d, DROPOFF, "D");
             for (int i = 0; i < DemoMapLayout.RESTAURANTS.size(); i++) {
                 marker(g, DemoMapLayout.RESTAURANTS.get(i), RESTAURANT, DemoMapLayout.RESTAURANT_NAMES.get(i).substring(0, 1));
             }
