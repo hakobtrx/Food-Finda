@@ -135,7 +135,7 @@ public final class MainWindow {
         JPanel restaurantsHeading=new JPanel(new BorderLayout());restaurantsHeading.setOpaque(false);
         restaurantsHeading.add(label("Popular restaurants",20,true,INK),BorderLayout.WEST);
         restaurantsHeading.add(label("See what’s cooking nearby",12,false,MUTED),BorderLayout.EAST);body.add(restaurantsHeading);body.add(Box.createVerticalStrut(12));
-        homeFeatured=new ResponsivePanel(new GridLayout(0,2,18,18));homeFeatured.setOpaque(false);body.add(homeFeatured);
+        homeFeatured=new JPanel(new GridLayout(1,2,16,0));homeFeatured.setOpaque(false);homeFeatured.setPreferredSize(new Dimension(900,410));homeFeatured.setMaximumSize(new Dimension(Integer.MAX_VALUE,410));body.add(homeFeatured);
         page.add(scroll(body),BorderLayout.CENTER);
         homeSearch.addDocumentListener(doc(this::refreshHomeSearch));
         homeSearch.addActionListener(e->{restaurantQuery=homeSearch.getText().trim();homeCategory="All";restaurantSearch.setText(restaurantQuery);showPage("Restaurants");refreshRestaurants();});
@@ -161,6 +161,7 @@ public final class MainWindow {
         MouseAdapter openMenu=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){selectRestaurant(place);}};
         addClickListenerRecursively(card,openMenu);
         card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        card.addMouseListener(new MouseAdapter(){@Override public void mouseEntered(MouseEvent e){card.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(YELLOW,2),new EmptyBorder(8,8,10,8)));}@Override public void mouseExited(MouseEvent e){card.setBorder(new EmptyBorder(10,10,12,10));}});
         return card;
     }
     private JLabel metadataItem(String icon,String text){JLabel item=label(text,11,true,MUTED);item.setIcon(new MetadataIcon(icon));item.setIconTextGap(5);return item;}
