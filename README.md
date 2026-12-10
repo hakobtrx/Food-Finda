@@ -31,7 +31,7 @@ mvn compile exec:java
 
 ## Using the app
 
-The Swing dashboard supports restaurant search and category filtering, restaurant menus, a single-restaurant cart, editable checkout details, payment and urgency metadata, and in-memory order tracking. After checkout, use Orders → Track on map to watch the deterministic rider simulation; the separate Map page also supports manual order placement and simulation controls. The console prototype keeps its original Manhattan-routing workflow.
+The Swing dashboard supports restaurant search and category filtering, restaurant menus, a single-restaurant cart, editable checkout details, payment and urgency metadata, and in-memory order tracking. After checkout, use Orders → Track on map to watch the deterministic rider simulation; the separate Map page shows live riders, orders, A/B/C home zones, active routes, and distance/ETA estimates, with manual placement and simulation controls. Selecting a home in the address picker saves its Node A/B/C label with the address. The console prototype keeps its original Manhattan-routing workflow.
 
 The console prototype's interactive menu lets you:
 
