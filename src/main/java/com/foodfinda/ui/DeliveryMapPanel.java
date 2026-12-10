@@ -558,11 +558,7 @@ public final class DeliveryMapPanel extends JPanel {
                 case SLOW_ROAD -> "Slow road";
                 case BLOCKED -> "Blocked";
             };
-<<<<<<< HEAD
             int home = DemoMapLayout.DROPOFFS.indexOf(p);
-=======
-            int home = simulation.dropoffs().indexOf(p);
->>>>>>> parent of c106383 (node preview)
             return home < 0 ? p + " / " + terrain : DemoMapLayout.HOME_ADDRESS_LABELS.get(home) + " / " + terrain;
         }
 
