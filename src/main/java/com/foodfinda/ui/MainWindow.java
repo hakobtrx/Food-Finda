@@ -142,7 +142,7 @@ public final class MainWindow {
         JPanel restaurantsHeading=new JPanel(new BorderLayout());restaurantsHeading.setOpaque(false);
         restaurantsHeading.add(label("Popular restaurants",20,true,INK),BorderLayout.WEST);
         restaurantsHeading.add(label("See what’s cooking nearby",12,false,MUTED),BorderLayout.EAST);body.add(restaurantsHeading);body.add(Box.createVerticalStrut(12));
-        homeFeatured=new ResponsivePanel(new GridLayout(0,2,18,18));homeFeatured.setOpaque(false);homeFeatured.setPreferredSize(new Dimension(900,410));homeFeatured.setMaximumSize(new Dimension(Integer.MAX_VALUE,410));body.add(homeFeatured);
+        homeFeatured=new ResponsivePanel(new GridLayout(0,2,18,18));homeFeatured.setOpaque(false);body.add(homeFeatured);
         page.add(scroll(body),BorderLayout.CENTER);
         homeSearch.addDocumentListener(doc(this::refreshHomeSearch));
         homeSearch.addActionListener(e->{restaurantQuery=homeSearch.getText().trim();homeCategory="All";restaurantSearch.setText(restaurantQuery);showPage("Restaurants");refreshRestaurants();});
@@ -292,6 +292,7 @@ public final class MainWindow {
             boolean active=order.getStatus()!=OrderStatus.DELIVERED&&order.getStatus()!=OrderStatus.CANCELLED;
             if(active){JButton track=orderAction("Track on map",true,false);track.setIcon(resourceIcon("location.png",15,15));track.addActionListener(e->{showPage("Map");deliveryMapPanel.start();});actions.add(track);
                 if(order.getStatus()!=OrderStatus.OUT_FOR_DELIVERY){JButton cancel=orderAction("Cancel order",false,true);cancel.setIcon(resourceIcon("cancel.png",15,15));cancel.setToolTipText("Cancel before rider pickup");cancel.addActionListener(e->{int answer=JOptionPane.showConfirmDialog(frame,"Cancel order #"+order.getId()+"?","Cancel order",JOptionPane.YES_NO_OPTION);if(answer==JOptionPane.YES_OPTION)mapSimulation.cancelOrder(order.getId());});actions.add(cancel);}}
+            else if(order.getStatus()==OrderStatus.CANCELLED){JButton reorder=orderAction("Place an order again",true,false);reorder.setIcon(resourceIcon("cart.png",15,15));reorder.addActionListener(e->reorder(order));actions.add(reorder);}
             c.add(actions,BorderLayout.SOUTH);
             c.addComponentListener(new ComponentAdapter(){@Override public void componentResized(ComponentEvent e){boolean narrow=c.getWidth()<760;heading.removeAll();if(narrow){heading.setLayout(new BoxLayout(heading,BoxLayout.Y_AXIS));heading.add(title);heading.add(Box.createVerticalStrut(12));heading.add(topMetrics);topMetrics.setLayout(new GridLayout(0,1,0,4));}else{heading.setLayout(new BorderLayout(18,0));heading.add(title,BorderLayout.CENTER);heading.add(topMetrics,BorderLayout.EAST);topMetrics.setLayout(new GridLayout(1,3,0,0));}details.setLayout(new GridLayout(0,narrow?1:3,0,0));int actionCount=actions.getComponentCount();actions.setLayout(narrow?new GridLayout(actionCount,1,10,8):new GridLayout(1,actionCount,10,8));for(Component action:actions.getComponents())((JButton)action).setPreferredSize(new Dimension(narrow?Math.max(190,c.getWidth()-56):Math.max(130,(c.getWidth()-90)/Math.max(1,actionCount)),44));heading.revalidate();topMetrics.revalidate();details.revalidate();actions.revalidate();}});
             ordersPanel.add(c);ordersPanel.add(Box.createVerticalStrut(13));
@@ -379,6 +380,21 @@ public final class MainWindow {
         if(o.getDeliveryNote()!=null&&!o.getDeliveryNote().isBlank())receipt.add(receiptEntry("Delivery note",o.getDeliveryNote()));
         receipt.add(receiptEntry("Amount",money(o.getTotal())));receipt.add(receiptEntry("Payment method",o.getPaymentMethod()));receipt.add(receiptEntry("Status",statusName(o.getStatus())));
         receipt.setPreferredSize(new Dimension(440,receipt.getPreferredSize().height));JOptionPane.showMessageDialog(frame,receipt,"Order receipt",JOptionPane.PLAIN_MESSAGE);
+    }
+    private void reorder(FoodOrder order){
+        String error=mapSimulation.validateDropoff(order.getDeliveryLocation(),order.getRestaurant().name(),true);
+        Location destination=order.getDeliveryLocation();
+        if(error!=null){
+            destination=mapSimulation.nextValidDropoff(order.getRestaurant().name());
+            int answer=JOptionPane.showConfirmDialog(frame,"The previous delivery node is no longer available. Place the order at "+homeAddress(destination)+" instead?","Choose an available delivery node",JOptionPane.YES_NO_OPTION);
+            if(answer!=JOptionPane.YES_OPTION)return;
+        }
+        try{
+            FoodOrder repeated=mapSimulation.placeOrder(order.getCustomerName(),order.getRestaurant().name(),order.getItem(),destination,order.isUrgent(),true);
+            repeated.setTotal(order.getTotal());repeated.setPaymentMethod(order.getPaymentMethod());repeated.setDeliveryAddress(destination.equals(order.getDeliveryLocation())?order.getDeliveryAddress():homeAddress(destination));repeated.setCustomerPhone(order.getCustomerPhone());repeated.setDeliveryNote(order.getDeliveryNote());
+            refreshOrders();
+            showPage("Orders");
+        }catch(IllegalArgumentException ex){JOptionPane.showMessageDialog(frame,ex.getMessage(),"Could not place order again",JOptionPane.WARNING_MESSAGE);}
     }
     private JPanel receiptEntry(String caption,String value){
         JPanel row=new JPanel(new BorderLayout(16,0));row.setOpaque(false);row.setBorder(new EmptyBorder(5,0,5,0));
