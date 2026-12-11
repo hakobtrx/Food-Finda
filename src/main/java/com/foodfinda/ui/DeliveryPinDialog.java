@@ -45,7 +45,7 @@ public final class DeliveryPinDialog extends JDialog {
         this.simulation = simulation;
         this.addressField = new JTextField(address == null ? "" : address);
         this.picker = new PickerMap(simulation, restaurant, initialPin);
-        this.message = new JLabel("Click an open node to place your delivery pin.");
+        this.message = new JLabel("Click a fixed home node to place your delivery pin.");
         this.save = UiStyles.primary("Save address & pin");
         buildUI(restaurant);
         updateState();
@@ -157,12 +157,17 @@ public final class DeliveryPinDialog extends JDialog {
             message.setText("Add an address to save this pin.");
             message.setForeground(MUTED);
         } else if (hasAddress && !hasPin) {
-            message.setText("Click an open node on the map to place your pin.");
+            message.setText("Click a fixed home node on the map to place your pin.");
             message.setForeground(MUTED);
         } else if (hasAddress) {
-            message.setText("Pinned at " + picker.selected() + ". Save when ready.");
+            message.setText("Pinned to " + homeLabel(picker.selected()) + ". Save when ready.");
             message.setForeground(MUTED);
         }
+    }
+
+    private String homeLabel(Location pin) {
+        int i = simulation.dropoffs().indexOf(pin);
+        return i < 0 ? "a fixed home" : "Node " + DemoMapLayout.HOME_LABELS.get(i) + " · " + DemoMapLayout.HOME_ADDRESS_LABELS.get(i);
     }
 
     private void confirm() {
@@ -175,7 +180,7 @@ public final class DeliveryPinDialog extends JDialog {
             return;
         }
         if (pin == null) {
-            message.setText("Click an open node on the map to place your pin.");
+            message.setText("Click a fixed home node on the map to place your pin.");
             message.setForeground(new Color(198, 40, 40));
             return;
         }
@@ -201,7 +206,7 @@ public final class DeliveryPinDialog extends JDialog {
             this.restaurant = restaurant;
             setBackground(MAP_BG);
             setPreferredSize(new Dimension(700, 420));
-            if (initialPin != null && validationError(initialPin) == null) selected = initialPin;
+            if (initialPin != null && simulation.dropoffs().contains(initialPin) && validationError(initialPin) == null) selected = initialPin;
             addMouseMotionListener(new MouseMotionAdapter() {
                 @Override public void mouseMoved(MouseEvent e) {
                     hover = cellAt(e.getPoint());
@@ -234,6 +239,8 @@ public final class DeliveryPinDialog extends JDialog {
         void select(Location location) { selected = location; invalid = null; repaint(); }
 
         String validationError(Location p) {
+            int home = simulation.dropoffs().indexOf(p);
+            if (home < 0) return "Choose one of the fixed homes Node A, Node B, or Node C.";
             return simulation.validateDropoff(p, restaurant, true);
         }
 
@@ -292,11 +299,14 @@ public final class DeliveryPinDialog extends JDialog {
                 }
             }
 
+            for (int i = 0; i < simulation.dropoffs().size(); i++) {
+                marker(g, simulation.dropoffs().get(i), new Color(239, 145, 20), DemoMapLayout.HOME_LABELS.get(i));
+            }
             Set<Location> pins = new LinkedHashSet<>();
             simulation.orders().stream()
                     .filter(o -> o.getStatus() != OrderStatus.DELIVERED && o.getStatus() != OrderStatus.CANCELLED)
                     .forEach(o -> pins.add(o.getDeliveryLocation()));
-            for (Location p : pins) marker(g, p, DROPOFF, "D");
+            for (Location p : pins) if (!simulation.dropoffs().contains(p)) marker(g, p, DROPOFF, "D");
             for (int i = 0; i < simulation.restaurants().size(); i++) {
                 marker(g, simulation.restaurants().get(i).location(), RESTAURANT, DemoMapLayout.RESTAURANT_NAMES.get(i).substring(0, 1));
             }
@@ -311,7 +321,9 @@ public final class DeliveryPinDialog extends JDialog {
             }
 
             if (selected != null) {
-                marker(g, selected, DROPOFF, "P");
+                int home = simulation.dropoffs().indexOf(selected);
+                marker(g, selected, home < 0 ? DROPOFF : new Color(239, 145, 20),
+                        home < 0 ? "P" : DemoMapLayout.HOME_LABELS.get(home));
                 double[] c = center(selected);
                 g.setColor(YELLOW);
                 g.setStroke(new BasicStroke(3));

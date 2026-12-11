@@ -44,7 +44,7 @@ public final class MainWindow {
     private Consumer<com.foodfinda.models.Restaurant> restaurantSelectionHandler = restaurant -> { };
     private String profileName="Alex Morgan",profileEmail="alex@example.com";
     private static final java.util.prefs.Preferences PREFS=java.util.prefs.Preferences.userNodeForPackage(MainWindow.class);
-    private String savedAddress=""; private Location savedPin;
+    private String savedAddress=""; private Location savedPin; private int savedHomeIndex=-1;
     private JLabel settingsAddressLabel,settingsPinLabel;
     private JTextArea settingsAccountNameEmailLabel;
     private JComponent settingsAccountPicture;
@@ -56,7 +56,7 @@ public final class MainWindow {
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);frame.setMinimumSize(new Dimension(1360,860));frame.setSize(1360,860);frame.setLocationRelativeTo(null);
         JPanel background=new JPanel(new BorderLayout());background.setBackground(CANVAS);JPanel shell=new JPanel(new BorderLayout(0,0));shell.setBackground(CANVAS);shell.setBorder(new EmptyBorder(0,0,0,0));sidebar.setBackground(Color.WHITE);sidebar.setPreferredSize(new Dimension(236,0));sidebar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,0,0,1,BORDER),new EmptyBorder(24,16,18,16)));shell.add(sidebar,BorderLayout.WEST);pages.setBackground(MAIN);
         pages.add(buildHome(),"Home");pages.add(buildDashboard(),"Map");pages.add(buildRestaurants(),"Restaurants");pages.add(buildMenu(),"Menu");pages.add(buildCheckout(),"Checkout");pages.add(buildOrders(),"Orders");pages.add(buildSettings(),"Settings");
-        mapSimulation.addChangeListener(()->{ordersDirty=true;if(currentPage.equals("Orders"))refreshOrders();});shell.add(pages,BorderLayout.CENTER);background.add(shell,BorderLayout.CENTER);frame.setContentPane(background);rebuildSidebar();showPage("Home");
+        mapSimulation.addChangeListener(()->{ordersDirty=true;if(currentPage.equals("Orders"))refreshOrders();syncSavedPin();});shell.add(pages,BorderLayout.CENTER);background.add(shell,BorderLayout.CENTER);frame.setContentPane(background);rebuildSidebar();showPage("Home");
     }
     public void setRestaurantSelectionHandler(Consumer<com.foodfinda.models.Restaurant> handler){
         restaurantSelectionHandler = handler == null ? restaurant -> { } : handler;
@@ -97,7 +97,7 @@ public final class MainWindow {
         b.putClientProperty(FlatClientProperties.STYLE,"background: #FFFFFF; foreground: "+foreground+"; hoverForeground: "+foreground+"; pressedForeground: "+foreground);
         b.addActionListener(e->showPage(target));return b;
     }
-    private void showPage(String page){currentPage=page;((CardLayout)pages.getLayout()).show(pages,page);rebuildSidebar();if(page.equals("Orders")&&ordersDirty)refreshOrders();if(page.equals("Checkout"))refreshCheckout();}
+    private void showPage(String page){currentPage=page;((CardLayout)pages.getLayout()).show(pages,page);rebuildSidebar();if(page.equals("Orders")&&ordersDirty)refreshOrders();if(page.equals("Checkout"))refreshCheckout();if(page.equals("Settings"))refreshSettings();}
     private static Icon navigationIcon(String name,Color fallbackColor){
         String file=switch(name){case "Home"->"home.png";case "Restaurants"->"restaurant.png";case "Orders"->"order.png";case "Map"->"map.png";case "Settings"->"settings.png";default->null;};
         if(file==null)return new NavigationIcon(name,fallbackColor);
@@ -142,14 +142,14 @@ public final class MainWindow {
         JPanel restaurantsHeading=new JPanel(new BorderLayout());restaurantsHeading.setOpaque(false);
         restaurantsHeading.add(label("Popular restaurants",20,true,INK),BorderLayout.WEST);
         restaurantsHeading.add(label("See what’s cooking nearby",12,false,MUTED),BorderLayout.EAST);body.add(restaurantsHeading);body.add(Box.createVerticalStrut(12));
-        homeFeatured=new JPanel(new GridLayout(1,2,16,0));homeFeatured.setOpaque(false);homeFeatured.setPreferredSize(new Dimension(900,410));homeFeatured.setMaximumSize(new Dimension(Integer.MAX_VALUE,410));body.add(homeFeatured);
+        homeFeatured=new ResponsivePanel(new GridLayout(0,2,18,18));homeFeatured.setOpaque(false);homeFeatured.setPreferredSize(new Dimension(900,410));homeFeatured.setMaximumSize(new Dimension(Integer.MAX_VALUE,410));body.add(homeFeatured);
         page.add(scroll(body),BorderLayout.CENTER);
         homeSearch.addDocumentListener(doc(this::refreshHomeSearch));
         homeSearch.addActionListener(e->{restaurantQuery=homeSearch.getText().trim();homeCategory="All";restaurantSearch.setText(restaurantQuery);showPage("Restaurants");refreshRestaurants();});
         refreshHomeSearch();return page;
     }
     private void refreshHomeSearch(){if(homeFeatured==null)return;homeFeatured.removeAll();String q=homeSearch.getText().trim().toLowerCase(Locale.ROOT);List<FoodPlace> found=restaurants.stream().filter(r->q.isBlank()||(r.name+" "+r.cuisine+" "+r.branch).toLowerCase(Locale.ROOT).contains(q)).limit(2).toList();if(found.isEmpty())homeFeatured.add(emptyState("No restaurants match your search","Clear search",()->homeSearch.setText("")));else found.forEach(r->homeFeatured.add(restaurantCard(r)));homeFeatured.revalidate();homeFeatured.repaint();}
-    private JPanel buildDashboard(){JPanel p=page("Map",false);JPanel content=new JPanel(new BorderLayout(0,16));content.setOpaque(false);RoundedPanel mapCard=card(Color.WHITE,14);mapCard.setLayout(new BorderLayout(0,12));mapCard.setBorder(new EmptyBorder(18,20,18,20));JPanel header=new JPanel(new BorderLayout(12,0));header.setOpaque(false);JPanel heading=vertical();heading.add(label("Delivery map",20,true,INK));heading.add(label("Live grid delivery simulation",13,false,MUTED));header.add(heading,BorderLayout.WEST);RoundedPanel status=card(LIGHT_YELLOW,16);status.setBorder(new EmptyBorder(7,12,7,12));mapStatus=label("Paused · Tick 0",12,true,INK);status.add(mapStatus);header.add(status,BorderLayout.EAST);mapCard.add(header,BorderLayout.NORTH);deliveryMapPanel=new DeliveryMapPanel(mapSimulation);deliveryMapPanel.addStateListener(()->mapStatus.setText((deliveryMapPanel.isRunning()?"Running":"Paused")+" · Tick "+deliveryMapPanel.tickCount()));mapCard.add(deliveryMapPanel,BorderLayout.CENTER);content.add(mapCard);p.add(content,BorderLayout.CENTER);return p;}
+    private JPanel buildDashboard(){JPanel p=page("Map",false);JPanel content=new JPanel(new BorderLayout(0,16));content.setOpaque(false);RoundedPanel mapCard=card(Color.WHITE,14);mapCard.setLayout(new BorderLayout(0,12));mapCard.setBorder(new EmptyBorder(18,20,18,20));JPanel header=new JPanel(new BorderLayout(12,0));header.setOpaque(false);JPanel heading=vertical();heading.add(label("Delivery map",20,true,INK));heading.add(label("Live grid delivery simulation",13,false,MUTED));header.add(heading,BorderLayout.WEST);RoundedPanel status=card(LIGHT_YELLOW,16);status.setBorder(new EmptyBorder(7,12,7,12));mapStatus=label("Paused · Tick 0",12,true,INK);status.add(mapStatus);header.add(status,BorderLayout.EAST);mapCard.add(header,BorderLayout.NORTH);deliveryMapPanel=new DeliveryMapPanel(mapSimulation);deliveryMapPanel.setSavedPin(savedPin);deliveryMapPanel.addStateListener(()->mapStatus.setText((deliveryMapPanel.isRunning()?"Running":"Paused")+" · Tick "+deliveryMapPanel.tickCount()));mapCard.add(deliveryMapPanel,BorderLayout.CENTER);content.add(mapCard);p.add(content,BorderLayout.CENTER);return p;}
     private JPanel buildRestaurants(){JPanel p=page("Restaurants",true);restaurantGrid=new ResponsivePanel(new GridLayout(0,2,18,18));restaurantGrid.setOpaque(false);JPanel content=new JPanel(new BorderLayout());content.setOpaque(false);content.setBorder(new EmptyBorder(12,0,0,0));content.add(scroll(restaurantGrid),BorderLayout.CENTER);p.add(content,BorderLayout.CENTER);restaurantSearch.addDocumentListener(doc(()->{restaurantQuery=restaurantSearch.getText().trim();homeCategory="All";refreshRestaurants();}));refreshRestaurants();return p;}
     private List<String> categories(){return restaurants.stream().flatMap(r->r.items.stream()).map(i->i.category).distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();}
     private void refreshRestaurants(){if(restaurantGrid==null)return;restaurantGrid.removeAll();String q=restaurantQuery.toLowerCase(Locale.ROOT);List<FoodPlace> matches=restaurants.stream().filter(r->(homeCategory.equals("All")||r.items.stream().anyMatch(i->i.category.equalsIgnoreCase(homeCategory)))&&(q.isBlank()||(r.name+" "+r.cuisine+" "+r.branch).toLowerCase(Locale.ROOT).contains(q))).toList();if(matches.isEmpty()){JPanel empty=emptyState("No restaurants match your search","Clear search",()->{restaurantQuery="";homeCategory="All";if(restaurantSearch!=null)restaurantSearch.setText("");if(homeSearch!=null)homeSearch.setText("");refreshRestaurants();});restaurantGrid.setLayout(new BorderLayout());restaurantGrid.add(empty); }else{restaurantGrid.setLayout(new GridLayout(0,2,18,18));matches.forEach(r->restaurantGrid.add(restaurantCard(r)));}restaurantGrid.revalidate();restaurantGrid.repaint();}
@@ -168,7 +168,6 @@ public final class MainWindow {
         MouseAdapter openMenu=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){selectRestaurant(place);}};
         addClickListenerRecursively(card,openMenu);
         card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        card.addMouseListener(new MouseAdapter(){@Override public void mouseEntered(MouseEvent e){card.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(YELLOW,2),new EmptyBorder(8,8,10,8)));}@Override public void mouseExited(MouseEvent e){card.setBorder(new EmptyBorder(10,10,12,10));}});
         return card;
     }
     private JLabel metadataItem(String icon,String text){JLabel item=label(text,11,true,MUTED);item.setIcon(new MetadataIcon(icon));item.setIconTextGap(5);return item;}
@@ -420,17 +419,48 @@ public final class MainWindow {
     private JPanel buildOrderSettings(Runnable back){RoundedPanel panel=card(Color.WHITE,12);panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));panel.setBorder(new EmptyBorder(16,18,16,18));panel.setMaximumSize(new Dimension(Integer.MAX_VALUE,260));JButton backButton=UiStyles.secondary("Back to Settings");backButton.setAlignmentX(Component.LEFT_ALIGNMENT);backButton.addActionListener(e->back.run());panel.add(backButton);panel.add(Box.createVerticalStrut(14));panel.add(label("Payment methods",18,true,INK));panel.add(Box.createVerticalStrut(8));
         ButtonGroup settingsPayments=new ButtonGroup();JLabel selectedLabel=label("Selected: "+payment,13,false,MUTED);selectedLabel.setAlignmentX(Component.LEFT_ALIGNMENT);for(String method:List.of("Cash on delivery","GCash","PayMaya")){JRadioButton rb=new JRadioButton();rb.setFont(font(14,false));rb.setOpaque(false);rb.setSelected(method.equals(payment)||method.equals("PayMaya")&&payment.startsWith("Maya"));rb.setActionCommand(method);settingsPayments.add(rb);JPanel option=new JPanel(new BorderLayout(8,0));option.setOpaque(false);option.setAlignmentX(Component.LEFT_ALIGNMENT);option.setMaximumSize(new Dimension(Integer.MAX_VALUE,42));JPanel selection=vertical();selection.setLayout(new FlowLayout(FlowLayout.LEFT,8,0));selection.setAlignmentX(Component.LEFT_ALIGNMENT);selection.add(rb);int iconSize=method.equals("Cash on delivery")?20:method.equals("PayMaya")?28:24;Icon logo=paymentMethodIcon(method,iconSize,iconSize);if(logo!=null)selection.add(new JLabel(logo));selection.add(label(method,14,false,INK));option.add(selection,BorderLayout.CENTER);option.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){rb.doClick();}});panel.add(option);panel.add(Box.createVerticalStrut(5));rb.addActionListener(e->{payment=method;PREFS.put("paymentMethod",method);try{PREFS.flush();}catch(Exception ignored){}selectedLabel.setText("Selected: "+method);refreshCheckout();});}panel.add(Box.createVerticalStrut(8));panel.add(selectedLabel);JPanel wrapper=vertical();wrapper.setAlignmentX(Component.LEFT_ALIGNMENT);wrapper.add(panel);return wrapper;}
 
-    private void loadDeliveryPin(){try{savedAddress=PREFS.get("deliveryAddress","");profileName=PREFS.get("profileName","Alex Morgan");profileEmail=PREFS.get("profileEmail","alex@example.com");payment=PREFS.get("paymentMethod","Cash on delivery");String raw=PREFS.get("deliveryPin","").trim();savedPin=null;if(!raw.isEmpty()){String[] parts=raw.split(",");if(parts.length==2)savedPin=new Location(Integer.parseInt(parts[0].trim()),Integer.parseInt(parts[1].trim()));}}catch(Exception ex){savedAddress="";savedPin=null;}}
+    private void loadDeliveryPin(){
+        try{
+            savedAddress=PREFS.get("deliveryAddress","");
+            profileName=PREFS.get("profileName","Alex Morgan");
+            profileEmail=PREFS.get("profileEmail","alex@example.com");
+            payment=PREFS.get("paymentMethod","Cash on delivery");
+            savedHomeIndex=PREFS.getInt("deliveryHome",-1);
+            if(savedHomeIndex<0){
+                String raw=PREFS.get("deliveryPin","").trim();
+                if(!raw.isEmpty()){
+                    String[] parts=raw.split(",");
+                    if(parts.length==2){
+                        Location legacy=new Location(Integer.parseInt(parts[0].trim()),Integer.parseInt(parts[1].trim()));
+                        savedHomeIndex=mapSimulation.dropoffs().indexOf(legacy);
+                        if(savedHomeIndex<0)savedHomeIndex=DemoMapLayout.DROPOFFS.indexOf(legacy);
+                    }
+                }
+            }
+            int addressHome=homeIndexInAddress(savedAddress);
+            if(addressHome>=0)savedHomeIndex=addressHome;
+            syncSavedPin();
+        }catch(Exception ex){savedAddress="";savedPin=null;savedHomeIndex=-1;}
+    }
+    private int homeIndexInAddress(String address){
+        if(address==null)return -1;
+        for(int i=0;i<DemoMapLayout.HOME_LABELS.size();i++){
+            String label="Node "+DemoMapLayout.HOME_LABELS.get(i);
+            if(address.equals(label)||address.startsWith(label+" \u00B7")||address.startsWith(label+" -"))return i;
+        }
+        return -1;
+    }
     private void loadProfilePicture(){try{String path=PREFS.get("profilePicture","");if(!path.isBlank())profilePicture=ImageIO.read(new File(path));}catch(Exception ignored){profilePicture=null;}}
-    private void persistDeliveryPin(){try{PREFS.put("deliveryAddress",savedAddress==null?"":savedAddress);if(savedPin==null)PREFS.remove("deliveryPin");else PREFS.put("deliveryPin",savedPin.x()+","+savedPin.y());PREFS.flush();}catch(Exception ignored){}}
+    private void persistDeliveryPin(){try{PREFS.put("deliveryAddress",savedAddress==null?"":savedAddress);if(savedHomeIndex<0)PREFS.remove("deliveryHome");else PREFS.putInt("deliveryHome",savedHomeIndex);PREFS.remove("deliveryPin");PREFS.flush();}catch(Exception ignored){}}
+    private void syncSavedPin(){List<Location> homes=mapSimulation.dropoffs();Location updated=savedHomeIndex>=0&&savedHomeIndex<homes.size()?homes.get(savedHomeIndex):null;boolean moved=!java.util.Objects.equals(updated,savedPin);savedPin=updated;if(deliveryMapPanel!=null)deliveryMapPanel.setSavedPin(savedPin);if(moved)refreshSettings();}
     private boolean persistProfile(){try{PREFS.put("profileName",profileName);PREFS.put("profileEmail",profileEmail);PREFS.flush();return true;}catch(Exception ignored){return false;}}
     private void updateSettingsAccountCard(){if(settingsAccountNameEmailLabel!=null){settingsAccountNameEmailLabel.setText(profileName+" · "+profileEmail);settingsAccountNameEmailLabel.revalidate();settingsAccountNameEmailLabel.repaint();}if(settingsAccountPicture!=null){settingsAccountPicture.revalidate();settingsAccountPicture.repaint();}}
     private String deliverySummaryText(){return savedAddress==null||savedAddress.isBlank()?"Not set yet - you will pin it at checkout":savedAddress;}
     private String restaurantForPin(){return cartRestaurant!=null?cartRestaurant.name:selected.name;}
-    private boolean editDeliveryPin(String restaurant){DeliveryPinDialog.Result result=new DeliveryPinDialog(frame,mapSimulation,restaurant,savedAddress,savedPin).open();if(result==null)return false;savedAddress=result.address();savedPin=result.pin();persistDeliveryPin();refreshCheckout();refreshSettings();return true;}
-    private void refreshSettings(){if(settingsAddressLabel==null)return;settingsAddressLabel.setText(savedAddress==null||savedAddress.isBlank()?"No delivery address saved yet.":savedAddress);settingsPinLabel.setText(savedPin==null?"Choose Node A, Node B, or Node C at checkout.":!DemoMapLayout.DROPOFFS.contains(savedPin)?"Choose a fixed home to replace the saved pin.":"Pinned to "+pinnedHomeSummary(savedPin,restaurantForPin())+". New orders use this pin.");}
-    private String homeAddress(Location pin){int i=DemoMapLayout.DROPOFFS.indexOf(pin);return i<0?"Fixed delivery node":DemoMapLayout.HOME_ADDRESS_LABELS.get(i);}
-    private String pinnedHomeSummary(Location pin,String restaurant){int ri=DemoMapLayout.RESTAURANT_NAMES.indexOf(restaurant);int hi=DemoMapLayout.DROPOFFS.indexOf(pin);if(ri<0||hi<0)return homeAddress(pin);int cost=new DijkstraRouter().route(mapSimulation.grid(),DemoMapLayout.RESTAURANTS.get(ri),pin).totalCost();return homeAddress(pin)+" "+String.format(Locale.ROOT,"\u00B7 %.1f km \u00B7 %d min",cost*.25,cost*2);}
+    private boolean editDeliveryPin(String restaurant){DeliveryPinDialog.Result result=new DeliveryPinDialog(frame,mapSimulation,restaurant,savedAddress,savedPin).open();if(result==null)return false;savedAddress=result.address();savedHomeIndex=mapSimulation.dropoffs().indexOf(result.pin());if(savedHomeIndex<0)savedHomeIndex=DemoMapLayout.DROPOFFS.indexOf(result.pin());syncSavedPin();persistDeliveryPin();refreshCheckout();refreshSettings();return true;}
+    private void refreshSettings(){if(settingsAddressLabel==null)return;settingsAddressLabel.setText(savedAddress==null||savedAddress.isBlank()?"No delivery address saved yet.":savedAddress);settingsPinLabel.setText(savedHomeIndex<0||savedPin==null?"Choose Node A, Node B, or Node C at checkout.":"Pinned to "+pinnedHomeSummary(savedPin,restaurantForPin())+". New orders use this pin.");}
+    private String homeAddress(Location pin){int i=mapSimulation.dropoffs().indexOf(pin);if(i<0)i=DemoMapLayout.DROPOFFS.indexOf(pin);return i<0?"Fixed delivery node":DemoMapLayout.HOME_ADDRESS_LABELS.get(i);}
+    private String pinnedHomeSummary(Location pin,String restaurant){int ri=DemoMapLayout.RESTAURANT_NAMES.indexOf(restaurant);int hi=mapSimulation.dropoffs().indexOf(pin);if(ri<0||hi<0)return homeAddress(pin);List<com.foodfinda.models.Restaurant> spots=mapSimulation.restaurants();Location origin=ri<spots.size()?spots.get(ri).location():DemoMapLayout.RESTAURANTS.get(ri);int cost=new DijkstraRouter().route(mapSimulation.grid(),origin,pin).totalCost();return homeAddress(pin)+" "+String.format(Locale.ROOT,"\u00B7 %.1f km \u00B7 %d min",cost*.25,cost*2);}
     private void addToCart(FoodItem item,int quantity,String size,double sizeExtra,List<String> addOns){if(quantity<=0)return;if(cartRestaurant!=null&&!cartRestaurant.name.equals(selected.name)&&!cart.isEmpty()){int answer=JOptionPane.showConfirmDialog(frame,"Clear the cart and start a new order from "+selected.name+"?","Change restaurant",JOptionPane.YES_NO_OPTION);if(answer!=JOptionPane.YES_OPTION)return;cart.clear();}cartRestaurant=selected;String customization=(size.equals("Regular")&&addOns.isEmpty())?"":size+(addOns.isEmpty()?"":" · "+String.join(", ",addOns));String productKey=selected.name+"::"+item.category+"::"+item.name+"::"+item.image;BigDecimal unitPrice=BigDecimal.valueOf(item.price).add(BigDecimal.valueOf(sizeExtra)).add(BigDecimal.valueOf(addOns.size()*20L));CartLine line=cart.stream().filter(x->x.productKey.equals(productKey)&&x.customization.equals(customization)).findFirst().orElse(null);if(line==null)cart.add(new CartLine(productKey,item,quantity,customization,unitPrice));else line.quantity=Math.addExact(line.quantity,quantity);refreshCartState();}
     private void refreshCartState(){if(cart.isEmpty())cartRestaurant=null;updateCartCount();refreshMenu();refreshCheckout();rebuildSidebar();}
     private JButton dialogCloseButton(String accessibleName,Runnable closeAction){boolean[] hovered={false};JButton button=new JButton("×"){@Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);if(hovered[0]){g.setColor(new Color(245,246,247));g.fillOval(1,1,getWidth()-2,getHeight()-2);}g.setColor(getForeground());g.setFont(getFont());FontMetrics metrics=g.getFontMetrics();String text=getText();g.drawString(text,(getWidth()-metrics.stringWidth(text))/2,(getHeight()-metrics.getHeight())/2+metrics.getAscent());g.dispose();}};button.setFont(font(20,false));button.setForeground(MUTED);button.setContentAreaFilled(false);button.setOpaque(false);button.setBorderPainted(false);button.setFocusPainted(false);button.setPreferredSize(new Dimension(30,30));button.setMinimumSize(new Dimension(30,30));button.setMaximumSize(new Dimension(30,30));button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));button.getAccessibleContext().setAccessibleName(accessibleName);button.addMouseListener(new MouseAdapter(){@Override public void mouseEntered(MouseEvent e){hovered[0]=true;button.repaint();}@Override public void mouseExited(MouseEvent e){hovered[0]=false;button.repaint();}});button.addActionListener(e->closeAction.run());return button;}
@@ -520,7 +550,8 @@ public final class MainWindow {
         if(name.isBlank()||phone.isBlank()||digits<7){JOptionPane.showMessageDialog(frame,"Enter your name and a valid phone number (at least 7 digits).","Check delivery details",JOptionPane.WARNING_MESSAGE);return;}
         FoodPlace place=cartRestaurant;
         if(place==null||!mapSimulation.restaurantNames().contains(place.name)){JOptionPane.showMessageDialog(frame,"The selected restaurant is unavailable in the delivery map.","Could not place order",JOptionPane.ERROR_MESSAGE);return;}
-        if(savedPin==null||!DemoMapLayout.DROPOFFS.contains(savedPin)||savedAddress==null||savedAddress.isBlank()){
+        syncSavedPin();
+        if(savedPin==null||savedHomeIndex<0||savedAddress==null||savedAddress.isBlank()){
             if(!editDeliveryPin(place.name)){JOptionPane.showMessageDialog(frame,"Pin your delivery address on the map to place your order.","Delivery address needed",JOptionPane.WARNING_MESSAGE);return;}
         }
         if(savedAddress==null||savedAddress.isBlank()){JOptionPane.showMessageDialog(frame,"Enter your delivery address.","Check delivery details",JOptionPane.WARNING_MESSAGE);return;}

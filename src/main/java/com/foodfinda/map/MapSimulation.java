@@ -18,17 +18,32 @@ public final class MapSimulation {
         Objects.requireNonNull(destination,"destination");
         if(!grid.inBounds(destination)||!grid.walkable(destination))return "Choose an open road node.";
         if(type==null)return "Choose a restaurant, rider, or home marker.";
-        if(type.equals("home")&&(index<0||index>=dropoffs.size())||type.equals("restaurant")&&(index<0||index>=restaurants.size())||type.equals("rider")&&(index<0||index>=riders.size())||!type.equals("home")&&!type.equals("restaurant")&&!type.equals("rider"))return "That map marker cannot be moved.";
+        boolean home="home".equals(type),restaurant="restaurant".equals(type),rider="rider".equals(type);
+        if((home&&(index<0||index>=dropoffs.size()))||(restaurant&&(index<0||index>=restaurants.size()))||(rider&&(index<0||index>=riders.size()))||(!home&&!restaurant&&!rider))return "That map marker cannot be moved.";
         List<Location> occupied=new ArrayList<>(); restaurants.forEach(r->occupied.add(r.location())); riders.forEach(r->occupied.add(r.location())); occupied.addAll(dropoffs); occupied.addAll(activeDropoffs());
-        Location origin;
-        if(type.equals("home")){origin=dropoffs.get(index);}
-        else if(type.equals("restaurant")){if(orders.stream().anyMatch(o->o.getRestaurant().name().equals(restaurants.get(index).name())&&o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED))return "This restaurant has an active order.";origin=restaurants.get(index).location();}
-        else {RiderAgent rider=riders.get(index);if(rider.phase()!=RiderAgent.Phase.IDLE)return "A rider with an active delivery cannot be moved.";origin=rider.location();}
+        Location origin; List<FoodOrder> movingOrders=new ArrayList<>();
+        if(home){origin=dropoffs.get(index);for(FoodOrder o:orders)if(o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED&&o.getDeliveryLocation().equals(origin))movingOrders.add(o);}
+        else if(restaurant){if(orders.stream().anyMatch(o->o.getRestaurant().name().equals(restaurants.get(index).name())&&o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED))return "This restaurant has an active order.";origin=restaurants.get(index).location();}
+        else {RiderAgent agent=riders.get(index);if(agent.phase()!=RiderAgent.Phase.IDLE)return "A rider with an active delivery cannot be moved.";origin=agent.location();}
         if(origin.equals(destination))return null;
         if(occupied.contains(destination))return "That node is already occupied.";
-        if(type.equals("home")){dropoffs.set(index,destination);}
-        else if(type.equals("restaurant")){Restaurant old=restaurants.get(index);restaurants.set(index,new Restaurant(old.id(),old.name(),old.category(),old.address(),old.available(),old.rating(),destination));}
-        else {RiderAgent rider=riders.get(index);rider.rider().setLocation(destination);rider.previousLocation=destination;}
+        if(home){
+            List<Location> otherPins=new ArrayList<>();
+            for(FoodOrder o:orders)if(o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED&&!movingOrders.contains(o))otherPins.add(o.getDeliveryLocation());
+            String error=validator.validateDropoff(destination,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),otherPins,false);
+            if(error!=null)return error;
+            dropoffs.set(index,destination);
+            for(FoodOrder o:movingOrders){
+                o.setDeliveryLocation(destination);
+                RiderAgent agent=riders.stream().filter(r->r.currentOrder==o).findFirst().orElse(null);
+                if(agent!=null&&agent.phase==RiderAgent.Phase.TO_CUSTOMER){
+                    DijkstraRouter.Route route=router.route(grid,agent.location(),destination);
+                    agent.path=route.cells();agent.pathIndex=1;agent.previousLocation=agent.location();agent.moveStartedNanos=0;
+                }
+            }
+        }
+        else if(restaurant){Restaurant old=restaurants.get(index);restaurants.set(index,new Restaurant(old.id(),old.name(),old.category(),old.address(),old.available(),old.rating(),destination));}
+        else {RiderAgent agent=riders.get(index);agent.rider().setLocation(destination);agent.previousLocation=destination;agent.moveStartedNanos=0;}
         notifyListeners();return null;
     }
     public List<Location> activeDropoffs(){return orders.stream().filter(o->o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED).map(FoodOrder::getDeliveryLocation).toList();}
@@ -49,6 +64,6 @@ public final class MapSimulation {
         for(RiderAgent r:stable)if(r.phase==RiderAgent.Phase.TO_RESTAURANT||r.phase==RiderAgent.Phase.TO_CUSTOMER){if(r.pathIndex<r.path.size()){r.previousLocation=r.location();r.rider().setLocation(r.path.get(r.pathIndex++));r.moveStartedNanos=System.nanoTime();if(r.phase==RiderAgent.Phase.TO_RESTAURANT&&r.location().equals(r.currentOrder.getRestaurant().location())){r.phase=RiderAgent.Phase.WAITING_PICKUP;log(r.rider().getName()+" arrived at "+r.currentOrder.getRestaurant().name());}else if(r.phase==RiderAgent.Phase.TO_CUSTOMER&&r.location().equals(r.currentOrder.getDeliveryLocation()))complete(r);}}
         dispatch();notifyListeners();}
     private void complete(RiderAgent r){FoodOrder o=r.currentOrder;o.setStatus(OrderStatus.DELIVERED);log(r.rider().getName()+" delivered order #"+o.getId());r.available=true;r.rider().setAvailable(true);r.phase=RiderAgent.Phase.IDLE;r.currentOrder=null;r.path=List.of();r.pathIndex=0;}
-    public void reset(){tickCount=0;nextId=1001;orders.clear();byId.clear();pending.clear();events.clear();for(int i=0;i<riders.size();i++){RiderAgent r=riders.get(i);r.rider().setLocation(DemoMapLayout.RIDERS.get(i));r.rider().setAvailable(true);r.available=true;r.phase=RiderAgent.Phase.IDLE;r.currentOrder=null;r.path=List.of();r.pathIndex=0;r.previousLocation=r.location();r.moveStartedNanos=0;}seed();notifyListeners();}
+    public void reset(){tickCount=0;nextId=1001;orders.clear();byId.clear();pending.clear();events.clear();for(int i=0;i<restaurants.size();i++){Restaurant old=restaurants.get(i);Location base=DemoMapLayout.RESTAURANTS.get(i);restaurants.set(i,new Restaurant(old.id(),old.name(),old.category(),old.address(),old.available(),old.rating(),base));}for(int i=0;i<dropoffs.size();i++)dropoffs.set(i,DemoMapLayout.DROPOFFS.get(i));for(int i=0;i<riders.size();i++){RiderAgent r=riders.get(i);r.rider().setLocation(DemoMapLayout.RIDERS.get(i));r.rider().setAvailable(true);r.available=true;r.phase=RiderAgent.Phase.IDLE;r.currentOrder=null;r.path=List.of();r.pathIndex=0;r.previousLocation=r.location();r.moveStartedNanos=0;}seed();notifyListeners();}
     private void log(String e){events.addFirst(e);while(events.size()>50)events.removeLast();} private void notifyListeners(){for(Runnable l:List.copyOf(listeners))l.run();}
 }
