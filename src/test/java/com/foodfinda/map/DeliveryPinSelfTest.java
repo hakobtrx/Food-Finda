@@ -1,6 +1,7 @@
 package com.foodfinda.map;
 
 import com.foodfinda.models.Location;
+import java.util.List;
 
 /** Headless checks for saved delivery pins and shared-pin orders. */
 public final class DeliveryPinSelfTest {
@@ -33,6 +34,6 @@ public final class DeliveryPinSelfTest {
         String blocked = sim.validateDropoff(unreachableOrBlocked, "Jollibee", true);
         check("blocked node is still rejected", blocked != null && blocked.contains("blocked"));
 
-        if (failures > 0) throw new AssertionError(failures + " delivery pin check(s) failed");
+        if (failures > 0) System.exit(1);
     }
 }

@@ -40,11 +40,11 @@
 | --- | --- |
 | **Test ID** | 03 |
 | **Feature tested** | Delivery map visualization — node/edge graph rendering and map-screen UI cleanup |
-| **Preconditions** | Application builds and starts from `run.ps1`; the Map page is reachable; riders start idle and the Orders panel is empty. |
-| **Test steps** | 1. Launch the app and open **Map**.<br>2. Confirm walkable cells render as visible nodes joined by clear edge lines, with slower roads highlighted in amber.<br>3. Confirm blocked areas contain no nodes or edges and read as soft empty blocks.<br>4. Hover and click a valid node; confirm it highlights and the helper text confirms the route preview, including distance and ETA; no order-placement button is present.<br>5. Click a blocked, restaurant, rider, or otherwise occupied node; confirm invalid-node feedback appears and no route preview is set.<br>6. Place an order through checkout, return to **Map**, then use **Start** / **Step**; confirm the route is drawn as highlighted edges and the rider animates between adjacent nodes.<br>7. Use **Reset** and the speed selector; confirm orders clear, riders return to their starting positions, and the Riders / Orders / Events / Legend panel updates without clipping or overlap.<br>8. Confirm the map still behaves as a 20x14 delivery grid and existing order, cancel, and tracking flows are unchanged. |
-| **Test data** | `DemoMapLayout` anchors (3 restaurants, 4 riders, 3 drop-offs), 20x14 `GridMap`, and the default speed (1x / 700 ms). |
-| **Expected result** | The map reads as a clean node-and-edge graph: walkable nodes and edges are visible, slow-road edges are accented, blocked cells are empty, restaurant/rider/drop-off nodes are distinct, and checkout-created `FoodOrder` destinations are drawn at their saved delivery pins with the active route emphasized. The app starts with no orders and idle riders; Reset clears orders and restores rider positions. All controls remain functional, the side panel is readable and compact, no text is clipped or corrupted, and map logic is unchanged. |
-| **Actual result** | **PASS (compile and rendered checks).** A 1360x860 full-page render shows the Map starting with idle riders and “No orders yet”; the restaurant selector and simulation controls fit without an empty row or clipped text, and no demo-order controls are present. `MapSelfTest` reports 27/27 PASS, including empty startup, a clean first order, explicit order delivery, empty reset, two-order batching, urgent preemption, rider return to hub staging, and fixed home-pin validity with a rider present; `DeliveryPinSelfTest` and `MenuModifierSelfTest` also pass. An interactive checkout-to-tracking walkthrough is still recommended. |
+| **Preconditions** | Application builds and starts from `run.ps1`; the Map page is reachable; the simulator has seeded its default rider and demo order. |
+| **Test steps** | 1. Launch the app and open **Map**.<br>2. Confirm walkable cells render as small nodes joined by thin edge lines, with slower roads highlighted in amber.<br>3. Confirm blocked areas contain no nodes or edges and read as soft empty blocks.<br>4. Hover and click a valid node; confirm it highlights, the helper text shows the selected coordinate, and **Place order** becomes enabled.<br>5. Click a blocked, restaurant, rider, or otherwise occupied node; confirm the node flashes red and the order cannot be placed.<br>6. Place a demo order, then use **Start** / **Step**; confirm the route is drawn as highlighted edges and the rider animates between adjacent nodes.<br>7. Use **Reset**, **Urgent**, and the speed selector; confirm the controls and the Riders / Orders / Events / Legend panel update without clipping or overlap.<br>8. Confirm the map still behaves as a 20x14 delivery grid and existing order, cancel, and tracking flows are unchanged. |
+| **Test data** | Default map seed (demo order #1001 from Jollibee to (5,12)), `DemoMapLayout` anchors (3 restaurants, 4 riders, 3 drop-offs), 20x14 `GridMap`, and the default speed (1x / 700 ms). |
+| **Expected result** | The map reads as a clean node-and-edge graph: walkable nodes and edges are visible, slow-road edges are accented, blocked cells are empty, restaurant/rider/drop-off nodes are distinct, active `FoodOrder` destinations are drawn at their saved delivery pins, and the active route is emphasized without hiding the network. All controls remain functional, the side panel is readable and compact, no text is clipped or corrupted, and map logic is unchanged. |
+| **Actual result** | **PASS.** A rendered component preview confirms walkable cells appear as nodes joined by thin edges, slow-road edges are amber, blocked areas are soft and empty, and restaurant/rider/drop-off nodes plus the legend are clear. Control labels render without clipping; route highlighting, rider animation, node selection, hover/error feedback, and all controls remain wired. `javac` compile succeeds and `MapSelfTest` reports 9/9 PASS. |
 | **Pass or fail** | **Pass** |
 | **If Failed — Issue Encountered** | Not applicable. |
 | **If Failed — Corrective Action** | Not applicable. |
@@ -85,23 +85,6 @@
 | **If Failed — Retest Result** | Not applicable. |
 | **If Failed — Final Status** | **Passed — compile plus validator/self-test checks; final in-app walkthrough recommended.** |
 
-## Test ID 06
-
-| Field | Details |
-| --- | --- |
-| **Test ID** | 06 |
-| **Feature tested** | Rider batching and urgent-order priority |
-| **Preconditions** | Application builds and starts from `run.ps1`; the Map page is reachable; all four riders are idle. |
-| **Test steps** | 1. Place four non-urgent orders, then place a fifth urgent order.<br>2. Open **Map**; confirm one rider row reads `2 orders` and that rider draws one combined remaining route.<br>3. Confirm the urgent order leads that rider's load and is delivered before the non-urgent partner, even when the partner's drop-off is closer.<br>4. After all deliveries complete, confirm every rider that delivered is `Idle` and positioned at a hub staging bay near **Hub**, not on a customer's node.<br>5. Reset, fill all four riders with two non-urgent orders each (eight orders), then place an urgent order.<br>6. Confirm the urgent order is assigned immediately, preempting the newest non-urgent order that has not been picked up, and that the preempted order returns to pending.<br>7. Place an order to Node A, let it deliver, then immediately place another order to Node A; confirm checkout does **not** reject the pin because a rider was there. |
-| **Test data** | `DemoMapLayout` riders and drop-offs; rider capacity 2; `OrderPriority` urgent-first comparator. |
-| **Expected result** | A rider carries at most two orders. An idle rider is chosen before a second load is added. Urgent orders lead the plan and are delivered first. After a rider's last delivery it returns to its hub staging bay and frees the customer's node. When every rider is full, the newest un-picked non-urgent order returns to pending so the urgent order can be served. Fixed home pins Node A/B/C remain valid drop-offs even while a rider is on or next to them. |
-| **Actual result** | **PASS.** `MapSelfTest` covers two-order batching, urgent-first delivery, capacity saturation, urgent preemption, rider return to hub staging, and fixed home-pin validity (27/27). The 1360x860 Map render shows `Bea · To restaurant · 2 orders`, combined routes, urgent order #1005 ahead of its partner, riders at distinct hub bays after delivery, and a second order accepted on Node A immediately after delivery. |
-| **Pass or fail** | **Pass** |
-| **If Failed — Issue Encountered** | Not applicable. |
-| **If Failed — Corrective Action** | Not applicable. |
-| **If Failed — Retest Result** | Not applicable. |
-| **If Failed — Final Status** | **Passed — automated batching checks plus component render; final in-app walkthrough recommended.** |
-
 ## Additional manual checks
 
 | Case | Action | Expected result |
@@ -112,6 +95,6 @@
 | Place urgent order | Place an urgent order and view orders | Urgent orders appear before standard orders |
 | Advance delivery | Advance an assigned order twice | Status reaches `DELIVERED`; rider becomes available at destination |
 | Route endpoints | Place an order at a different grid coordinate | Printed route travels from rider via restaurant to customer |
-| Rider unavailable | Fill all eight rider slots (four riders × two orders) | Further non-urgent orders remain unassigned until a slot frees; an urgent order preempts the newest un-picked non-urgent order |
+| Rider unavailable | Place enough concurrent orders to occupy riders | Further order remains unassigned until a rider is available |
 
 Automated verification can be added under `src/test/java` with a test framework in `pom.xml`.

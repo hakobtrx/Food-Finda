@@ -1,145 +1,63 @@
 package com.foodfinda.ui;
 
-import java.awt.BasicStroke;
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.GridLayout;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import java.awt.Shape;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseMotionAdapter;
-import java.awt.font.GlyphVector;
-import java.awt.geom.Ellipse2D;
-import java.awt.geom.Line2D;
-import java.awt.geom.Path2D;
-import java.awt.geom.RoundRectangle2D;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.Set;
-import java.util.function.Consumer;
-
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.ScrollPaneConstants;
-import javax.swing.UIManager;
-import javax.swing.border.EmptyBorder;
-
-import com.foodfinda.map.DemoMapLayout;
-import com.foodfinda.map.DijkstraRouter;
-import com.foodfinda.map.GridMap;
-import com.foodfinda.map.MapSimulation;
-import com.foodfinda.map.RiderAgent;
-import com.foodfinda.models.FoodOrder;
-import com.foodfinda.models.Location;
-import com.foodfinda.models.OrderStatus;
-import com.foodfinda.models.Restaurant;
 import com.formdev.flatlaf.FlatClientProperties;
+import com.foodfinda.map.*;
+import com.foodfinda.models.*;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.geom.*;
+import java.util.*;
+import java.util.List;
 
 public final class DeliveryMapPanel extends JPanel {
     private static final Color YELLOW = new Color(253, 203, 65), INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107), BG = new Color(243, 243, 243);
-    private static final Color MAP_BG = new Color(248, 250, 253);
-    private static final Color EDGE = new Color(158, 179, 208, 165), SLOW_EDGE = new Color(124, 159, 204, 220);
-    private static final Color NODE = new Color(128, 146, 171), SLOW_NODE = new Color(78, 118, 168), JUNCTION = new Color(56, 80, 110);
+    private static final Color MAP_BG = new Color(250, 251, 249), BLOCK_BG = new Color(238, 241, 238);
+    private static final Color EDGE = new Color(213, 220, 214), SLOW_EDGE = new Color(229, 195, 128);
+    private static final Color NODE = new Color(197, 205, 199), SLOW_NODE = new Color(210, 158, 32);
     private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102), ROUTE = YELLOW;
-    private static final Set<Location> HIDDEN_NODES = Set.of(
-            new Location(8, 0), new Location(9, 0), new Location(10, 0), new Location(11, 0),
-            new Location(7, 1), new Location(8, 1), new Location(9, 1), new Location(10, 1), new Location(11, 1),
-            new Location(5, 3), new Location(6, 3), new Location(7, 3),
-            new Location(5, 4), new Location(6, 4), new Location(7, 4),
-            new Location(1, 5), new Location(1, 6), new Location(1, 7),
-            new Location(2, 5), new Location(2, 6), new Location(2, 7),
-            new Location(3, 5), new Location(3, 6), new Location(3, 7),
-            new Location(12, 8), new Location(12, 9), new Location(13, 8), new Location(13, 9),
-            new Location(14, 8), new Location(14, 9),
-            new Location(16, 11), new Location(16, 12), new Location(17, 11),
-            new Location(17, 12), new Location(18, 11), new Location(18, 12));
     private final MapSimulation simulation;
-    private final boolean addressPickerMode;
-    private final Consumer<Location> addressSelectionHandler;
-    private final MapView map;
+    private final MapView map = new MapView();
     private final RoundedPanel live = new RoundedPanel(Color.WHITE, 16, new Color(232, 234, 232));
-    private final JLabel message = new JLabel("Select a node to preview the route, or drag a marker to move it.");
+    private final JLabel message = new JLabel("Select a node for a delivery drop-off.");
     private final JComboBox<String> restaurant;
+    private final JCheckBox urgent = new JCheckBox("Urgent");
+    private final JButton place = primaryButton("Place order");
     private final List<Runnable> listeners = new ArrayList<>();
     private final javax.swing.Timer tickTimer, repaintTimer;
     private Location selection;
     private boolean running;
     private int tickDelay = 700;
     private JButton startButton;
-    private JLabel tickLabel;
 
     public DeliveryMapPanel(MapSimulation sim) {
-        this(sim, null, null);
-    }
-
-    public DeliveryMapPanel(MapSimulation sim, String addressRestaurant, Consumer<Location> addressSelectionHandler) {
         simulation = sim;
-        this.addressPickerMode = addressSelectionHandler != null;
-        this.addressSelectionHandler = addressSelectionHandler == null ? p -> { } : addressSelectionHandler;
-        map = new MapView();
-        setLayout(new BorderLayout(addressPickerMode ? 0 : 10, addressPickerMode ? 0 : 10));
-        setBackground(addressPickerMode ? MAP_BG : BG);
+        setLayout(new BorderLayout(10, 10));
+        setBackground(BG);
         restaurant = new JComboBox<>(sim.restaurantNames().toArray(String[]::new));
-        if (addressRestaurant != null) restaurant.setSelectedItem(addressRestaurant);
-        if (!addressPickerMode) {
-            buildLivePanel();
-            JScrollPane liveScroll = new JScrollPane(live);
-            liveScroll.setBorder(null);
-            liveScroll.getViewport().setBackground(Color.WHITE);
-            liveScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-            liveScroll.setPreferredSize(new Dimension(300, 0));
-            liveScroll.getVerticalScrollBar().setPreferredSize(new Dimension(10, 0));
-            liveScroll.putClientProperty("JScrollPane.smoothScrolling", true);
-            add(liveScroll, BorderLayout.EAST);
-        }
-        map.setMinimumSize(new Dimension(addressPickerMode ? 0 : 560, addressPickerMode ? 0 : 360));
-        if (addressPickerMode) map.setPreferredSize(new Dimension(700, 420));
+        buildLivePanel();
+        JScrollPane liveScroll = new JScrollPane(live);
+        liveScroll.setBorder(null);
+        liveScroll.getViewport().setBackground(Color.WHITE);
+        liveScroll.setPreferredSize(new Dimension(320, 0));
+        liveScroll.getVerticalScrollBar().setPreferredSize(new Dimension(10, 0));
+        liveScroll.putClientProperty("JScrollPane.smoothScrolling", true);
+        add(liveScroll, BorderLayout.EAST);
+        map.setMinimumSize(new Dimension(640, 420));
         add(map, BorderLayout.CENTER);
-        if (!addressPickerMode) add(buildControls(), BorderLayout.SOUTH);
+        add(buildControls(), BorderLayout.SOUTH);
         tickTimer = new javax.swing.Timer(tickDelay, e -> { simulation.step(); notifyState(); });
         repaintTimer = new javax.swing.Timer(33, e -> map.repaint());
-        if (!addressPickerMode) {
-            repaintTimer.start();
-            simulation.addChangeListener(this::refreshLive);
-            refreshLive();
-        }
+        repaintTimer.start();
+        simulation.addChangeListener(this::refreshLive);
+        refreshLive();
     }
 
     public boolean isRunning() { return running; }
     public int tickCount() { return simulation.tickCount(); }
     public void addStateListener(Runnable listener) { listeners.add(listener); }
-
-    public String validateAddressHome(Location location) {
-        if (location == null || !simulation.dropoffs().contains(location)) return "Only Node A, Node B, and Node C can be selected.";
-        return simulation.validateDropoff(location, (String) restaurant.getSelectedItem(), true);
-    }
-
-    public Location selectedAddressHome() { return selection; }
-    public void selectAddressHome(Location location) {
-        selection = location != null && simulation.dropoffs().contains(location) ? location : null;
-        map.repaint();
-    }
 
     public void start() {
         if (!running) {
@@ -165,22 +83,33 @@ public final class DeliveryMapPanel extends JPanel {
         speed.setSelectedIndex(1);
         styleControl(speed, "Simulation speed", "Change simulation tick speed.");
 
-        JPanel first = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel playback = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        playback.setOpaque(false);
+        playback.add(start);
+        playback.add(step);
+        playback.add(reset);
+
+        JPanel speedGroup = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        speedGroup.setOpaque(false);
+        speedGroup.add(label("Speed"));
+        speedGroup.add(speed);
+
+        JPanel first = new JPanel(new BorderLayout(16, 0));
         first.setOpaque(false);
-        first.add(start);
-        first.add(step);
-        first.add(reset);
-        first.add(label("Speed"));
-        first.add(speed);
-        tickLabel = label("Tick 0");
-        tickLabel.getAccessibleContext().setAccessibleName("Simulation tick count");
-        first.add(tickLabel);
+        first.add(playback, BorderLayout.WEST);
+        first.add(speedGroup, BorderLayout.EAST);
 
         JPanel second = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         second.setOpaque(false);
         second.add(label("Restaurant"));
-        styleControl(restaurant, "Restaurant", "Choose the restaurant for route preview.");
+        styleControl(restaurant, "Restaurant", "Choose the restaurant for this map delivery.");
         second.add(restaurant);
+        urgent.setOpaque(false);
+        styleControl(urgent, "Urgent", "Mark this delivery as urgent.");
+        second.add(urgent);
+        styleControl(place, "Place order", "Place an order at the selected node.");
+        place.setEnabled(false);
+        second.add(place);
 
         message.setFont(message.getFont().deriveFont(12f));
         message.setForeground(MUTED);
@@ -188,14 +117,13 @@ public final class DeliveryMapPanel extends JPanel {
         JPanel body = new JPanel();
         body.setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        first.setAlignmentX(Component.LEFT_ALIGNMENT);
         second.setAlignmentX(Component.LEFT_ALIGNMENT);
         message.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(first);
-        body.add(Box.createVerticalStrut(7));
         body.add(second);
-        body.add(Box.createVerticalStrut(5));
+        body.add(Box.createVerticalStrut(2));
         body.add(message);
+
+        card.add(first, BorderLayout.NORTH);
         card.add(body, BorderLayout.CENTER);
 
         start.addActionListener(e -> {
@@ -211,8 +139,9 @@ public final class DeliveryMapPanel extends JPanel {
             running = false;
             start.setText("Start");
             selection = null;
+            place.setEnabled(false);
             simulation.reset();
-            message.setText("Select a node to preview the route, or drag a marker to move it.");
+            message.setText("Select a node for a delivery drop-off.");
             clearError();
             map.repaint();
             notifyState();
@@ -224,15 +153,29 @@ public final class DeliveryMapPanel extends JPanel {
         restaurant.addActionListener(e -> {
             if (selection != null) {
                 String err = simulation.validateDropoff(selection, (String) restaurant.getSelectedItem());
-                String previewError = simulation.dropoffs().contains(selection)
-                        ? simulation.validateDropoff(selection, (String) restaurant.getSelectedItem(), true) : err;
-                if (err == null || previewError == null) {
+                if (err == null) {
+                    place.setEnabled(true);
                     clearError();
                 } else {
+                    place.setEnabled(false);
                     selection = null;
                     setError(err);
                     map.repaint();
                 }
+            }
+        });
+        place.addActionListener(e -> {
+            if (selection == null) return;
+            try {
+                simulation.placeOrder((String) restaurant.getSelectedItem(), "Map delivery", selection, urgent.isSelected());
+                selection = null;
+                place.setEnabled(false);
+                message.setText("Order placed successfully.");
+                clearError();
+                map.repaint();
+            } catch (IllegalArgumentException ex) {
+                place.setEnabled(false);
+                setError(ex.getMessage());
             }
         });
         return card;
@@ -267,6 +210,7 @@ public final class DeliveryMapPanel extends JPanel {
         c.setToolTipText(tip);
         int width;
         if (c instanceof JComboBox) width = 120;
+        else if (c instanceof JCheckBox) width = 82;
         else if (c instanceof JButton b) {
             b.setFont(new Font("Poppins", Font.BOLD, 13));
             width = Math.max(78, b.getFontMetrics(b.getFont()).stringWidth(b.getText()) + 34);
@@ -299,10 +243,9 @@ public final class DeliveryMapPanel extends JPanel {
             row.setOpaque(false);
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             row.add(statusDot(phaseColor(r.phase())), BorderLayout.WEST);
-            String batch = r.load().size() > 1 ? " · " + r.load().size() + " orders" : "";
-            row.add(html("<b>" + esc(r.rider().getName()) + "</b> · " + phaseName(r.phase()) + batch + " · " + r.location(), 230), BorderLayout.CENTER);
+            row.add(html("<b>" + esc(r.rider().getName()) + "</b> · " + phaseName(r.phase()) + " · " + r.location(), 230), BorderLayout.CENTER);
             live.add(row);
-            live.add(Box.createVerticalStrut(5));
+            live.add(Box.createVerticalStrut(2));
         }
 
         live.add(title("Orders"));
@@ -310,16 +253,17 @@ public final class DeliveryMapPanel extends JPanel {
             live.add(wrap("No orders yet."));
         } else {
             for (FoodOrder o : simulation.orders()) {
-                int remain = simulation.remainingCost(o);
+                RiderAgent agent = simulation.riders().stream().filter(r -> r.currentOrder() == o).findFirst().orElse(null);
+                int remain = agent == null ? 0 : Math.max(0, agent.path().size() - agent.pathIndex());
                 String rider = o.getRider() == null ? "Pending" : o.getRider().getName();
                 live.add(html("<b>#" + o.getId() + "</b> · " + esc(o.getRestaurant().name()) + "<br>"
                         + orderStatusName(o.getStatus()) + " · " + esc(rider) + " · " + remain + " nodes left<br>"
-                        + "Drop-off " + o.getDeliveryLocation() + " · " + metricText(remain), 250));
+                        + "Drop-off " + o.getDeliveryLocation(), 250));
                 live.add(Box.createVerticalStrut(6));
             }
         }
 
-        live.add(title("Events"));
+        live.add(title("Recent events"));
         List<String> events = simulation.recentEvents().stream().limit(4).toList();
         if (events.isEmpty()) {
             live.add(wrap("No recent events."));
@@ -334,28 +278,19 @@ public final class DeliveryMapPanel extends JPanel {
         JPanel legend = new JPanel(new GridLayout(0, 2, 8, 5));
         legend.setOpaque(false);
         legend.setAlignmentX(Component.LEFT_ALIGNMENT);
-        legend.add(legendItem("Road node", NODE, 0));
-        legend.add(legendItem("Junction", JUNCTION, 0));
-        legend.add(legendItem("Slow strand", SLOW_EDGE, 1));
+        legend.add(legendItem("Node", NODE, 0));
+        legend.add(legendItem("Slow road", SLOW_EDGE, 1));
         legend.add(legendItem("Route", ROUTE, 1));
         legend.add(legendItem("Restaurant", RESTAURANT, 2));
         legend.add(legendItem("Rider", RIDER, 0));
-        legend.add(legendItem("Delivery node", DROPOFF, 2));
-        legend.add(legendItem("Homes A/B/C", new Color(239, 145, 20), 2));
-        legend.add(legendItem("Hub", new Color(39, 44, 52), 2));
+        legend.add(legendItem("Order drop-off", DROPOFF, 2));
         legend.add(legendItem("Selected", YELLOW, 3));
         live.add(legend);
 
         live.revalidate();
         live.repaint();
-        if (tickLabel != null) tickLabel.setText("Tick " + simulation.tickCount());
         map.repaint();
         notifyState();
-    }
-
-
-    private static String metricText(int routeCost) {
-        return String.format(Locale.ROOT, "%.1f km / %d min", routeCost * 0.25, routeCost * 2);
     }
 
     private JLabel title(String text) {
@@ -434,7 +369,6 @@ public final class DeliveryMapPanel extends JPanel {
             case TO_RESTAURANT -> new Color(196, 142, 18);
             case WAITING_PICKUP -> new Color(224, 161, 30);
             case TO_CUSTOMER -> RIDER;
-            case RETURNING -> new Color(96, 138, 126);
         };
     }
 
@@ -444,7 +378,6 @@ public final class DeliveryMapPanel extends JPanel {
             case TO_RESTAURANT -> "To restaurant";
             case WAITING_PICKUP -> "Waiting pickup";
             case TO_CUSTOMER -> "To customer";
-            case RETURNING -> "Returning";
         };
     }
 
@@ -477,16 +410,9 @@ public final class DeliveryMapPanel extends JPanel {
     }
 
     private final class MapView extends JPanel {
-        private static final List<Location> JUNCTIONS = List.of(new Location(1,3), new Location(5,8), new Location(8,4),
-                new Location(12,3), new Location(18,8), new Location(14,11), new Location(5,11), new Location(16,3));
-        private int pad = 24;
-        private double graphLeft, graphTop, graphWidth, graphHeight, cell;
-        private final ArrayList<Rectangle> textBounds = new ArrayList<>();
+        private int pad = 20, cell, ox, oy;
         private Location invalid, hover;
-        private Anchor dragging;
-        private boolean suppressClick;
         private long invalidAt;
-        private record Anchor(String type, int index) { }
 
         MapView() {
             setBackground(MAP_BG);
@@ -494,58 +420,27 @@ public final class DeliveryMapPanel extends JPanel {
             addMouseMotionListener(new MouseMotionAdapter() {
                 @Override public void mouseMoved(MouseEvent e) {
                     hover = cellAt(e.getPoint());
-                    if (hover != null && HIDDEN_NODES.contains(hover)) hover = null;
-                    boolean draggable = !addressPickerMode && anchorAt(hover) != null;
-                    setCursor(draggable || hover != null && selectable(hover)
-                            ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
+                    setCursor(hover != null && selectable(hover) ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
                     repaint();
-                }
-                @Override public void mouseDragged(MouseEvent e) {
-                    if (dragging != null) { hover = cellAt(e.getPoint()); if (hover != null && HIDDEN_NODES.contains(hover)) hover = null; repaint(); }
                 }
             });
             addMouseListener(new MouseAdapter() {
                 @Override public void mouseExited(MouseEvent e) { hover = null; repaint(); }
-                @Override public void mousePressed(MouseEvent e) {
-                    Location p = cellAt(e.getPoint());
-                    dragging = addressPickerMode || p != null && HIDDEN_NODES.contains(p) ? null : anchorAt(p);
-                }
-                @Override public void mouseReleased(MouseEvent e) {
-                    if (dragging == null) return;
-                    Location destination = cellAt(e.getPoint());
-                    Anchor moved = dragging;
-                    dragging = null;
-                    suppressClick = true;
-                    if (destination != null) {
-                        String error = simulation.moveAnchor(moved.type(), moved.index(), destination);
-                        message.setText(error == null ? "Location updated to " + destination + "." : error);
-                        if (error != null) setError(error); else clearError();
-                    }
-                    repaint();
-                }
                 @Override public void mouseClicked(MouseEvent e) {
-                    if (suppressClick) { suppressClick = false; return; }
                     Location p = cellAt(e.getPoint());
-                    if (p == null || HIDDEN_NODES.contains(p)) return;
-                    if (!addressPickerMode && anchorAt(p) != null) return;
-                    if (addressPickerMode) {
-                        if (homeIndex(p) < 0) { invalid = p; invalidAt = System.currentTimeMillis(); }
-                        else invalid = null;
-                        addressSelectionHandler.accept(p);
-                        repaint();
-                        return;
-                    }
+                    if (p == null) return;
+                    if (DemoMapLayout.RESTAURANTS.contains(p) || DemoMapLayout.RIDERS.contains(p)) return;
                     String err = simulation.validateDropoff(p, (String) restaurant.getSelectedItem());
-                    String previewError = homeIndex(p) >= 0
-                            ? simulation.validateDropoff(p, (String) restaurant.getSelectedItem(), true) : err;
-                    if (err == null || previewError == null) {
+                    if (err == null) {
                         selection = p;
-                        message.setText(err == null ? "Route preview set to " + zoneName(p) + "." : zoneName(p) + " selected for route preview; this zone already has an active order.");
+                        place.setEnabled(true);
+                        message.setText("Drop-off set at " + p + ".");
                         clearError();
                     } else {
                         invalid = p;
                         invalidAt = System.currentTimeMillis();
                         selection = null;
+                        place.setEnabled(false);
                         setError(err);
                     }
                     repaint();
@@ -553,74 +448,47 @@ public final class DeliveryMapPanel extends JPanel {
             });
         }
 
-        private Anchor anchorAt(Location p) {
-            if (p == null) return null;
-            int i = simulation.dropoffs().indexOf(p);
-            if (i >= 0) return new Anchor("home", i);
-            List<Restaurant> restaurants = simulation.restaurants();
-            for (i = 0; i < restaurants.size(); i++) if (restaurants.get(i).location().equals(p)) return new Anchor("restaurant", i);
-            List<RiderAgent> riders = simulation.riders();
-            for (i = 0; i < riders.size(); i++) if (riders.get(i).location().equals(p)) return new Anchor("rider", i);
-            return null;
-        }
-
         private boolean selectable(Location p) {
-            if (p == null || HIDDEN_NODES.contains(p) || !simulation.grid().walkable(p)) return false;
-            if (addressPickerMode) return simulation.dropoffs().contains(p) && validateAddressHome(p) == null;
-            List<Location> restaurantSpots = simulation.restaurants().stream().map(Restaurant::location).toList();
-            boolean riderHere = simulation.riders().stream().anyMatch(r -> r.location().equals(p));
-            return !restaurantSpots.contains(p) && !riderHere
-                    && (simulation.validateDropoff(p, (String) restaurant.getSelectedItem()) == null
-                    || (homeIndex(p) >= 0 && simulation.validateDropoff(p, (String) restaurant.getSelectedItem(), true) == null));
-        }
-
-        private int homeIndex(Location p) { return simulation.dropoffs().indexOf(p); }
-        private String zoneName(Location p) {
-            int i = homeIndex(p);
-            return i < 0 ? "Node " + p : "Node " + DemoMapLayout.HOME_LABELS.get(i);
+            return !DemoMapLayout.RESTAURANTS.contains(p) && !DemoMapLayout.RIDERS.contains(p)
+                    && simulation.validateDropoff(p, (String) restaurant.getSelectedItem()) == null;
         }
 
         private Location cellAt(Point p) {
-            layoutGraph();
-            Location closest = null;
-            double best = Double.MAX_VALUE;
-            for (int y = 0; y < GridMap.ROWS; y++) for (int x = 0; x < GridMap.COLS; x++) {
-                Location candidate = new Location(x, y);
-                double[] point = center(candidate);
-                double distance = Point.distanceSq(p.x, p.y, point[0], point[1]);
-                if (distance < best) { best = distance; closest = candidate; }
-            }
-            double hitRadius = Math.max(12, Math.min(graphWidth / GridMap.COLS, graphHeight / GridMap.ROWS) * .68);
-            if (best > hitRadius * hitRadius || closest == null || HIDDEN_NODES.contains(closest)) return null;
-            return closest;
+            layoutGrid();
+            int x = (p.x - ox) / Math.max(1, cell), y = (p.y - oy) / Math.max(1, cell);
+            if (p.x < ox || p.y < oy || x < 0 || x >= GridMap.COLS || y < 0 || y >= GridMap.ROWS) return null;
+            return new Location(x, y);
         }
 
         @Override public String getToolTipText(MouseEvent e) {
             Location p = cellAt(e.getPoint());
             if (p == null) return null;
-            int home = simulation.dropoffs().indexOf(p);
-            String node = home < 0 ? "Node" : "Node " + DemoMapLayout.HOME_LABELS.get(home);
-            return node + " " + p;
+            String terrain = switch (simulation.grid().terrain(p)) {
+                case ROAD -> "Road";
+                case SLOW_ROAD -> "Slow road";
+                case BLOCKED -> "Blocked";
+            };
+            return p + " · " + terrain;
         }
 
-        void layoutGraph() {
-            graphLeft = pad + 16;
-            graphTop = pad + 10;
-            graphWidth = Math.max(1, getWidth() - graphLeft * 2);
-            graphHeight = Math.max(1, getHeight() - graphTop * 2);
-            cell = Math.min(graphWidth / GridMap.COLS, graphHeight / GridMap.ROWS);
+        void layoutGrid() {
+            int availableW = Math.max(1, getWidth() - 2 * pad);
+            int availableH = Math.max(1, getHeight() - 2 * pad);
+            cell = Math.max(1, Math.min(availableW / GridMap.COLS, availableH / GridMap.ROWS));
+            ox = (getWidth() - cell * GridMap.COLS) / 2;
+            oy = (getHeight() - cell * GridMap.ROWS) / 2;
         }
 
         @Override protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
-            layoutGraph();
-            textBounds.clear();
+            layoutGrid();
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Shape clip = new RoundRectangle2D.Double(8, 8, getWidth() - 16, getHeight() - 16, 22, 22);
+            Shape clip = new RoundRectangle2D.Double(ox, oy, cell * GridMap.COLS, cell * GridMap.ROWS, 16, 16);
             g.clip(clip);
             g.setColor(MAP_BG);
-            g.fillRect(0, 0, getWidth(), getHeight());
+            g.fillRect(ox, oy, cell * GridMap.COLS, cell * GridMap.ROWS);
+            paintBlocks(g);
             paintEdges(g);
             paintNodes(g);
             paintRoutes(g);
@@ -630,35 +498,38 @@ public final class DeliveryMapPanel extends JPanel {
                     orderPins.add(order.getDeliveryLocation());
                 }
             }
-            List<Location> homes = simulation.dropoffs();
-            for (int i = 0; i < homes.size(); i++) {
-                marker(g, homes.get(i), new Color(239, 145, 20), DemoMapLayout.HOME_LABELS.get(i));
+            for (Location d : orderPins) marker(g, d, DROPOFF, "D");
+            for (int i = 0; i < DemoMapLayout.RESTAURANTS.size(); i++) {
+                marker(g, DemoMapLayout.RESTAURANTS.get(i), RESTAURANT, DemoMapLayout.RESTAURANT_NAMES.get(i).substring(0, 1));
             }
-            for (Location d : orderPins) if (!homes.contains(d)) marker(g, d, DROPOFF, "D");
-            List<Restaurant> spots = simulation.restaurants();
-            for (int i = 0; i < spots.size(); i++) {
-                marker(g, spots.get(i).location(), RESTAURANT, List.of("JB", "Mc", "MI").get(i));
-            }
-            marker(g, DemoMapLayout.HUB, new Color(39, 44, 52), "H");
             paintRiders(g);
-            paintPreview(g);
             paintSelection(g);
-            paintAnchorLabels(g);
             g.dispose();
             Graphics2D border = (Graphics2D) graphics.create();
             border.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             border.setColor(new Color(225, 229, 225));
             border.setStroke(new BasicStroke(1));
-            border.draw(new RoundRectangle2D.Double(8.5, 8.5, getWidth() - 17, getHeight() - 17, 22, 22));
+            border.draw(new RoundRectangle2D.Double(ox + .5, oy + .5, cell * GridMap.COLS - 1, cell * GridMap.ROWS - 1, 16, 16));
             border.dispose();
         }
 
+        private void paintBlocks(Graphics2D g) {
+            g.setColor(BLOCK_BG);
+            for (int y = 0; y < GridMap.ROWS; y++) {
+                for (int x = 0; x < GridMap.COLS; x++) {
+                    if (simulation.grid().terrain(new Location(x, y)) == GridMap.Terrain.BLOCKED) {
+                        g.fillRect(ox + x * cell, oy + y * cell, cell, cell);
+                    }
+                }
+            }
+        }
+
         private void paintEdges(Graphics2D g) {
-            g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setStroke(new BasicStroke(Math.max(1f, cell * .055f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             for (int y = 0; y < GridMap.ROWS; y++) {
                 for (int x = 0; x < GridMap.COLS; x++) {
                     Location p = new Location(x, y);
-                    if (!isVisibleRoad(p)) continue;
+                    if (!simulation.grid().walkable(p)) continue;
                     if (x + 1 < GridMap.COLS) edge(g, p, new Location(x + 1, y));
                     if (y + 1 < GridMap.ROWS) edge(g, p, new Location(x, y + 1));
                 }
@@ -666,7 +537,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private void edge(Graphics2D g, Location a, Location b) {
-            if (!isVisibleRoad(b)) return;
+            if (!simulation.grid().walkable(b)) return;
             boolean slow = simulation.grid().terrain(a) == GridMap.Terrain.SLOW_ROAD
                     || simulation.grid().terrain(b) == GridMap.Terrain.SLOW_ROAD;
             g.setColor(slow ? SLOW_EDGE : EDGE);
@@ -675,90 +546,35 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private void paintNodes(Graphics2D g) {
+            double r = Math.max(1.6, cell * .07);
             for (int y = 0; y < GridMap.ROWS; y++) {
                 for (int x = 0; x < GridMap.COLS; x++) {
                     Location p = new Location(x, y);
-                    if (!isVisibleRoad(p)) continue;
+                    if (!simulation.grid().walkable(p)) continue;
+                    g.setColor(simulation.grid().terrain(p) == GridMap.Terrain.SLOW_ROAD ? SLOW_NODE : NODE);
                     double[] c = center(p);
-                    double r = nodeRadius();
-                    g.setColor(new Color(76, 99, 128, 34));
-                    g.fill(new Ellipse2D.Double(c[0] - r, c[1] - r + 1.5, r * 2, r * 2));
-                    g.setColor(Color.WHITE);
                     g.fill(new Ellipse2D.Double(c[0] - r, c[1] - r, r * 2, r * 2));
-                    g.setColor(JUNCTIONS.contains(p) ? JUNCTION :
-                            simulation.grid().terrain(p) == GridMap.Terrain.SLOW_ROAD ? SLOW_NODE : NODE);
-                    double core = JUNCTIONS.contains(p) ? r * .76 : r * .62;
-                    g.fill(new Ellipse2D.Double(c[0] - core, c[1] - core, core * 2, core * 2));
                 }
             }
-        }
-
-        private boolean isVisibleRoad(Location p) {
-            return simulation.grid().walkable(p) && !HIDDEN_NODES.contains(p);
         }
 
         private void paintRoutes(Graphics2D g) {
-            reserveMarkers();
             for (RiderAgent a : simulation.riders()) {
-                List<Location> cells = simulation.remainingRoute(a);
-                if (cells.size() < 2) continue;
+                if (a.currentOrder() == null) continue;
                 Path2D route = new Path2D.Double();
-                for (int i = 0; i < cells.size(); i++) {
-                    double[] q = center(cells.get(i));
-                    if (i == 0) route.moveTo(q[0], q[1]);
+                boolean begun = false;
+                for (Location p : a.path()) {
+                    double[] q = center(p);
+                    if (!begun) { route.moveTo(q[0], q[1]); begun = true; }
                     else route.lineTo(q[0], q[1]);
                 }
                 g.setColor(new Color(90, 90, 90, 170));
-                g.setStroke(new BasicStroke(7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.setStroke(new BasicStroke(Math.max(4, cell * .20f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.draw(route);
                 g.setColor(ROUTE);
-                g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.setStroke(new BasicStroke(Math.max(2, cell * .12f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.draw(route);
-                Location mid = cells.get(cells.size() / 2);
-                paintPill(g, center(mid), metricText(pathCost(cells, 0)), 0);
             }
-        }
-
-        private void reserveMarkers() {
-            for (Restaurant r : simulation.restaurants()) reserve(r.location());
-            for (RiderAgent a : simulation.riders()) reserve(a.location());
-            for (Location h : simulation.dropoffs()) reserve(h);
-            for (Location d : simulation.activeDropoffs()) reserve(d);
-            reserve(DemoMapLayout.HUB);
-        }
-
-        private void reserve(Location p) {
-            int r = (int) markerRadius() + 3;
-            double[] c = center(p);
-            textBounds.add(new Rectangle((int) c[0] - r, (int) c[1] - r, r * 2, r * 2));
-        }
-
-        private void paintPreview(Graphics2D g) {
-            if (selection == null) return;
-            DijkstraRouter.Route route = new DijkstraRouter().route(simulation.grid(), restaurantLocation(), selection);
-            if (!route.reachable()) return;
-            Path2D preview = new Path2D.Double();
-            boolean begun = false;
-            for (Location p : route.cells()) {
-                double[] point = center(p);
-                if (!begun) { preview.moveTo(point[0], point[1]); begun = true; }
-                else preview.lineTo(point[0], point[1]);
-            }
-            g.setColor(new Color(57, 126, 196, 190));
-            g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
-                    10, new float[]{5f, 4f}, 0));
-            g.draw(preview);
-            String text = "Route preview: " + metricText(route.totalCost());
-            g.setFont(getFont().deriveFont(Font.BOLD, 10f));
-            int pillWidth = g.getFontMetrics().stringWidth(text) + 14;
-            paintPill(g, new double[]{graphLeft + graphWidth - pillWidth / 2.0 - 12, graphTop + 20}, text, 0);
-        }
-
-        private Location restaurantLocation() {
-            String name = (String) restaurant.getSelectedItem();
-            int i = DemoMapLayout.RESTAURANT_NAMES.indexOf(name);
-            List<Restaurant> spots = simulation.restaurants();
-            return i < 0 || i >= spots.size() ? spots.get(0).location() : spots.get(i).location();
         }
 
         private void paintRiders(Graphics2D g) {
@@ -772,33 +588,33 @@ public final class DeliveryMapPanel extends JPanel {
                     x = b[0] + (c[0] - b[0]) * t;
                     y = b[1] + (c[1] - b[1]) * t;
                 }
-                drawCircleMarker(g, x, y, RIDER, a.rider().getName().substring(0, 1), 1.12);
+                g.setColor(RIDER);
+                g.fill(new Ellipse2D.Double(x - cell * .32, y - cell * .32, cell * .64, cell * .64));
+                g.setColor(Color.WHITE);
+                g.setFont(getFont().deriveFont(Font.BOLD, Math.max(9, cell * .31f)));
+                String n = a.rider().getName().substring(0, 1);
+                g.drawString(n, (float) (x - g.getFontMetrics().stringWidth(n) / 2.0), (float) (y + g.getFontMetrics().getAscent() / 3.0));
                 if (a.phase() == RiderAgent.Phase.WAITING_PICKUP) {
                     g.setColor(RIDER);
                     g.setStroke(new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 10, new float[]{3, 3}, 0));
-                    double r = markerRadius() * 1.45;
-                    g.draw(new Ellipse2D.Double(x - r, y - r, r * 2, r * 2));
+                    g.draw(new Ellipse2D.Double(x - cell * .43, y - cell * .43, cell * .86, cell * .86));
                 }
             }
         }
 
         private void paintSelection(Graphics2D g) {
             if (selection != null) {
-                int home = homeIndex(selection);
-                marker(g, selection, home < 0 ? DROPOFF : new Color(239, 145, 20),
-                        home < 0 ? "D" : DemoMapLayout.HOME_LABELS.get(home));
+                marker(g, selection, DROPOFF, "D");
                 double[] c = center(selection);
                 g.setColor(YELLOW);
                 g.setStroke(new BasicStroke(3));
-                double r = markerRadius() * 1.55;
-                g.draw(new Ellipse2D.Double(c[0] - r, c[1] - r, r * 2, r * 2));
+                g.draw(new Ellipse2D.Double(c[0] - cell * .47, c[1] - cell * .47, cell * .94, cell * .94));
             }
             if (invalid != null && System.currentTimeMillis() - invalidAt < 800) {
                 double[] c = center(invalid);
                 g.setColor(new Color(220, 50, 50, 180));
                 g.setStroke(new BasicStroke(3));
-                double r = markerRadius() * 1.5;
-                g.draw(new Ellipse2D.Double(c[0] - r, c[1] - r, r * 2, r * 2));
+                g.draw(new Ellipse2D.Double(c[0] - cell * .45, c[1] - cell * .45, cell * .9, cell * .9));
                 g.drawLine((int) (c[0] - 5), (int) (c[1] - 5), (int) (c[0] + 5), (int) (c[1] + 5));
                 g.drawLine((int) (c[0] + 5), (int) (c[1] - 5), (int) (c[0] - 5), (int) (c[1] + 5));
             }
@@ -806,128 +622,21 @@ public final class DeliveryMapPanel extends JPanel {
                 double[] c = center(hover);
                 g.setColor(selectable(hover) ? new Color(25, 25, 25, 150) : new Color(198, 40, 40, 180));
                 g.setStroke(new BasicStroke(1.5f));
-                double r = markerRadius() * 1.2;
-                g.draw(new Ellipse2D.Double(c[0] - r, c[1] - r, r * 2, r * 2));
+                g.draw(new Ellipse2D.Double(c[0] - cell * .30, c[1] - cell * .30, cell * .60, cell * .60));
             }
         }
 
         private void marker(Graphics2D g, Location p, Color color, String t) {
             double[] c = center(p);
-            drawCircleMarker(g, c[0], c[1], color, t, 1.0);
+            g.setColor(color);
+            g.fillRoundRect((int) c[0] - cell / 3, (int) c[1] - cell / 3, 2 * cell / 3, 2 * cell / 3, 8, 8);
+            g.setColor(Color.WHITE);
+            g.setFont(getFont().deriveFont(Font.BOLD, Math.max(9, cell * .30f)));
+            g.drawString(t, (float) (c[0] - g.getFontMetrics().stringWidth(t) / 2.0), (float) (c[1] + g.getFontMetrics().getAscent() / 3.0));
         }
 
         private double[] center(Location p) {
-            double pitchX = graphWidth / GridMap.COLS, pitchY = graphHeight / GridMap.ROWS;
-            long hash = (p.x() * 73856093L) ^ (p.y() * 19349663L);
-            double jitterX = (((hash & 7) - 3.5) * pitchX * .085);
-            double jitterY = ((((hash >>> 3) & 7) - 3.5) * pitchY * .085);
-            return new double[]{graphLeft + (p.x() + .5) * pitchX + jitterX,
-                    graphTop + (p.y() + .5) * pitchY + jitterY};
-        }
-
-        private double nodeRadius() { return Math.max(2.4, Math.min(4.2, cell * .28)); }
-        private double markerRadius() { return Math.max(7.0, Math.min(9.0, cell * .58)); }
-
-        private void drawCircleMarker(Graphics2D g, double x, double y, Color color, String text, double scale) {
-            double r = markerRadius() * scale;
-            g.setColor(new Color(36, 48, 65, 36));
-            g.fill(new Ellipse2D.Double(x - r, y - r + 2, r * 2, r * 2));
-            g.setColor(Color.WHITE);
-            g.fill(new Ellipse2D.Double(x - r, y - r, r * 2, r * 2));
-            g.setColor(color);
-            g.fill(new Ellipse2D.Double(x - r + 1.4, y - r + 1.4, (r - 1.4) * 2, (r - 1.4) * 2));
-            g.setColor(Color.WHITE);
-            g.setFont(getFont().deriveFont(Font.BOLD, Math.max(8f, (float) (r * .9))));
-            FontMetrics fm = g.getFontMetrics();
-            g.drawString(text, (float) (x - fm.stringWidth(text) / 2.0), (float) (y + (fm.getAscent() - fm.getDescent()) / 2.0));
-        }
-
-        private void paintAnchorLabels(Graphics2D g) {
-            ArrayList<String> labels = new ArrayList<>();
-            ArrayList<Location> locations = new ArrayList<>();
-            labels.add("Hub"); locations.add(DemoMapLayout.HUB);
-            List<Restaurant> spots = simulation.restaurants();
-            for (int i = 0; i < spots.size(); i++) {
-                labels.add(DemoMapLayout.RESTAURANT_NAMES.get(i)); locations.add(spots.get(i).location());
-            }
-            List<Location> homes = simulation.dropoffs();
-            for (int i = 0; i < homes.size(); i++) {
-                labels.add("Node " + DemoMapLayout.HOME_LABELS.get(i)); locations.add(homes.get(i));
-            }
-            ArrayList<Rectangle> used = new ArrayList<>(textBounds);
-            for (Location location : locations) {
-                double[] p = center(location);
-                int r = (int) markerRadius() + 3;
-                used.add(new Rectangle((int) p[0] - r, (int) p[1] - r, r * 2, r * 2));
-            }
-            g.setFont(getFont().deriveFont(Font.BOLD, 10f));
-            FontMetrics fm = g.getFontMetrics();
-            int gap = (int) markerRadius() + 6;
-            for (int i = 0; i < labels.size(); i++) {
-                String text = labels.get(i);
-                double[] c = center(locations.get(i));
-                int w = fm.stringWidth(text) + 4, h = fm.getHeight();
-                Rectangle[] options = {
-                        new Rectangle((int) c[0] + gap, (int) c[1] - h / 2, w, h),
-                        new Rectangle((int) c[0] - w - gap, (int) c[1] - h / 2, w, h),
-                        new Rectangle((int) c[0] - w / 2, (int) c[1] - h - gap, w, h),
-                        new Rectangle((int) c[0] - w / 2, (int) c[1] + gap, w, h),
-                        new Rectangle((int) c[0] + gap, (int) c[1] - h - gap, w, h),
-                        new Rectangle((int) c[0] - w - gap, (int) c[1] - h - gap, w, h),
-                        new Rectangle((int) c[0] + gap, (int) c[1] + gap, w, h),
-                        new Rectangle((int) c[0] - w - gap, (int) c[1] + gap, w, h)
-                };
-                Rectangle chosen = null;
-                for (Rectangle r : options) {
-                    if (r.x < 6 || r.y < 6 || r.x + r.width > getWidth() - 6 || r.y + r.height > getHeight() - 6
-                            || used.stream().anyMatch(r::intersects)) continue;
-                    chosen = r;
-                    break;
-                }
-                if (chosen == null) continue;
-                used.add(chosen);
-                drawHaloText(g, text, chosen.x, chosen.y + fm.getAscent());
-            }
-        }
-
-        private void drawHaloText(Graphics2D g, String text, int x, int baseline) {
-            GlyphVector glyphs = g.getFont().createGlyphVector(g.getFontRenderContext(), text);
-            Shape outline = glyphs.getOutline(x, baseline);
-            g.setStroke(new BasicStroke(3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g.setColor(new Color(255, 255, 255, 245));
-            g.draw(outline);
-            g.setColor(new Color(55, 66, 80));
-            g.fill(outline);
-        }
-
-        private int pathCost(List<Location> path, int startIndex) {
-            int cost = 0;
-            for (int i = Math.max(1, startIndex + 1); i < path.size(); i++) cost += simulation.grid().cost(path.get(i));
-            return cost;
-        }
-
-        private void paintPill(Graphics2D g, double[] center, String text, int offset) {
-            g.setFont(getFont().deriveFont(Font.BOLD, 10f));
-            FontMetrics fm = g.getFontMetrics();
-            int w = fm.stringWidth(text) + 14, h = 20;
-            Rectangle selected = null;
-            for (int attempt = 0; attempt < 8; attempt++) {
-                int shift = ((attempt + 1) / 2) * (h + 3) * (attempt % 2 == 0 ? 1 : -1);
-                int x = (int) center[0] - w / 2 + offset;
-                int y = (int) center[1] - h / 2 - 8 + shift;
-                Rectangle candidate = new Rectangle(x, y, w, h);
-                if (x >= 8 && y >= 8 && x + w <= getWidth() - 8 && y + h <= getHeight() - 8
-                        && textBounds.stream().noneMatch(candidate::intersects)) { selected = candidate; break; }
-            }
-            if (selected == null) return;
-            textBounds.add(selected);
-            int x = selected.x, y = selected.y;
-            g.setColor(new Color(255, 255, 255, 245));
-            g.fillRoundRect(x, y, w, h, 10, 10);
-            g.setColor(new Color(199, 212, 229));
-            g.drawRoundRect(x, y, w, h, 10, 10);
-            g.setColor(new Color(61, 77, 98));
-            g.drawString(text, x + 7, y + (h - fm.getHeight()) / 2 + fm.getAscent());
+            return new double[]{ox + (p.x() + .5) * cell, oy + (p.y() + .5) * cell};
         }
     }
 }
