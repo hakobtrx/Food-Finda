@@ -287,7 +287,8 @@ public final class DeliveryMapPanel extends JPanel {
             row.setOpaque(false);
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             row.add(statusDot(phaseColor(r.phase())), BorderLayout.WEST);
-            row.add(html("<b>" + esc(r.rider().getName()) + "</b> · " + phaseName(r.phase()) + " · " + r.location(), 230), BorderLayout.CENTER);
+            String batch = r.load().size() > 1 ? " · " + r.load().size() + " orders" : "";
+            row.add(html("<b>" + esc(r.rider().getName()) + "</b> · " + phaseName(r.phase()) + batch + " · " + r.location(), 230), BorderLayout.CENTER);
             live.add(row);
             live.add(Box.createVerticalStrut(5));
         }
@@ -297,8 +298,7 @@ public final class DeliveryMapPanel extends JPanel {
             live.add(wrap("No orders yet."));
         } else {
             for (FoodOrder o : simulation.orders()) {
-                RiderAgent agent = simulation.riders().stream().filter(r -> r.currentOrder() == o).findFirst().orElse(null);
-                int remain = remainingCost(o, agent);
+                int remain = simulation.remainingCost(o);
                 String rider = o.getRider() == null ? "Pending" : o.getRider().getName();
                 live.add(html("<b>#" + o.getId() + "</b> · " + esc(o.getRestaurant().name()) + "<br>"
                         + orderStatusName(o.getStatus()) + " · " + esc(rider) + " · " + remain + " nodes left<br>"
@@ -341,22 +341,6 @@ public final class DeliveryMapPanel extends JPanel {
         notifyState();
     }
 
-    private int remainingCost(FoodOrder order, RiderAgent agent) {
-        if (agent == null || order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.CANCELLED) return 0;
-        DijkstraRouter router = new DijkstraRouter();
-        int cost = 0;
-        switch (agent.phase()) {
-            case TO_RESTAURANT -> {
-                cost += router.route(simulation.grid(), agent.location(), order.getRestaurant().location()).totalCost();
-                cost += router.route(simulation.grid(), order.getRestaurant().location(), order.getDeliveryLocation()).totalCost();
-            }
-            case WAITING_PICKUP -> cost += router.route(simulation.grid(), order.getRestaurant().location(), order.getDeliveryLocation()).totalCost();
-            case TO_CUSTOMER -> cost += router.route(simulation.grid(), agent.location(), order.getDeliveryLocation()).totalCost();
-            default -> {
-            }
-        }
-        return cost;
-    }
 
     private static String metricText(int routeCost) {
         return String.format(Locale.ROOT, "%.1f km / %d min", routeCost * 0.25, routeCost * 2);
@@ -693,15 +677,14 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private void paintRoutes(Graphics2D g) {
+            reserveMarkers();
             for (RiderAgent a : simulation.riders()) {
-                if (a.currentOrder() == null) continue;
+                List<Location> cells = simulation.remainingRoute(a);
+                if (cells.size() < 2) continue;
                 Path2D route = new Path2D.Double();
-                boolean begun = false;
-                int first = Math.max(0, a.pathIndex() - 1);
-                for (int i = first; i < a.path().size(); i++) {
-                    Location p = a.path().get(i);
-                    double[] q = center(p);
-                    if (!begun) { route.moveTo(q[0], q[1]); begun = true; }
+                for (int i = 0; i < cells.size(); i++) {
+                    double[] q = center(cells.get(i));
+                    if (i == 0) route.moveTo(q[0], q[1]);
                     else route.lineTo(q[0], q[1]);
                 }
                 g.setColor(new Color(90, 90, 90, 170));
@@ -710,11 +693,23 @@ public final class DeliveryMapPanel extends JPanel {
                 g.setColor(ROUTE);
                 g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.draw(route);
-                if (a.path().size() - first > 1) {
-                    Location mid = a.path().get(first + (a.path().size() - first) / 2);
-                    paintPill(g, center(mid), metricText(pathCost(a.path(), first)), 0);
-                }
+                Location mid = cells.get(cells.size() / 2);
+                paintPill(g, center(mid), metricText(pathCost(cells, 0)), 0);
             }
+        }
+
+        private void reserveMarkers() {
+            for (Restaurant r : simulation.restaurants()) reserve(r.location());
+            for (RiderAgent a : simulation.riders()) reserve(a.location());
+            for (Location h : simulation.dropoffs()) reserve(h);
+            for (Location d : simulation.activeDropoffs()) reserve(d);
+            reserve(HUB);
+        }
+
+        private void reserve(Location p) {
+            int r = (int) markerRadius() + 3;
+            double[] c = center(p);
+            textBounds.add(new Rectangle((int) c[0] - r, (int) c[1] - r, r * 2, r * 2));
         }
 
         private void paintPreview(Graphics2D g) {

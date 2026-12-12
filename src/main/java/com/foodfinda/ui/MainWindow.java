@@ -267,7 +267,7 @@ public final class MainWindow {
             if(order.getStatus()==OrderStatus.CANCELLED){body.add(Box.createVerticalStrut(14));body.add(cancelledNotice());body.add(Box.createVerticalStrut(14));}
             else{body.add(Box.createVerticalStrut(22));body.add(new OrderProgress(order.getStatus()));body.add(Box.createVerticalStrut(12));}
             String rider=order.getRider()==null?"Not assigned":order.getRider().getName();
-            int remaining=mapSimulation.riders().stream().filter(r->r.currentOrder()==order).mapToInt(r->Math.max(0,r.path().size()-r.pathIndex())).findFirst().orElse(0);
+            int remaining=mapSimulation.remainingNodes(order);
             RoundedPanel details=new RoundedPanel(new Color(247,248,251),22,null,0);details.setLayout(new GridLayout(1,3,0,0));
             JPanel customer=orderDetailCell("Customer",order.getCustomerName(),"customer.png");
             boolean demoAddress="Demo address".equals(order.getDeliveryAddress());
