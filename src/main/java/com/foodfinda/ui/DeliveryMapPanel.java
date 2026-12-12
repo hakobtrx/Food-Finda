@@ -78,7 +78,7 @@ public final class DeliveryMapPanel extends JPanel {
     private final boolean addressPickerMode;
     private final Consumer<Location> addressSelectionHandler;
     private final MapView map;
-    private final JPanel live = new JPanel();
+    private final JPanel live = new SidebarContentPanel();
     private final JLabel message = new JLabel("Select a node to preview the route, or drag a marker to move it.");
     private final JComboBox<String> restaurant;
     private final List<Runnable> listeners = new ArrayList<>();
@@ -571,6 +571,16 @@ public final class DeliveryMapPanel extends JPanel {
         }
     }
 
+    private static final class SidebarContentPanel extends JPanel implements javax.swing.Scrollable {
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) { return 18; }
+        @Override public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return Math.max(18, (orientation == javax.swing.SwingConstants.VERTICAL ? visibleRect.height : visibleRect.width) - 18);
+        }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
     private final class MapView extends JPanel {
         private static final List<Location> JUNCTIONS = List.of(new Location(1,3), new Location(5,8), new Location(8,4),
                 new Location(12,3), new Location(18,8), new Location(14,11), new Location(5,11), new Location(16,3));
@@ -796,12 +806,18 @@ public final class DeliveryMapPanel extends JPanel {
             reserveMarkers();
             for (RiderAgent a : simulation.riders()) {
                 List<Location> cells = simulation.remainingRoute(a);
-                if (cells.size() < 2) continue;
+                boolean completingDelivery = cells.isEmpty() && isAnimatingDeliveryArrival(a);
+                if (cells.isEmpty() && !completingDelivery) continue;
+                double[] rider = riderPosition(a);
                 Path2D route = new Path2D.Double();
+                route.moveTo(rider[0], rider[1]);
                 for (int i = 0; i < cells.size(); i++) {
                     double[] q = center(cells.get(i));
-                    if (i == 0) route.moveTo(q[0], q[1]);
-                    else route.lineTo(q[0], q[1]);
+                    route.lineTo(q[0], q[1]);
+                }
+                if (completingDelivery) {
+                    double[] destination = center(a.location());
+                    route.lineTo(destination[0], destination[1]);
                 }
                 g.setColor(new Color(90, 90, 90, 170));
                 g.setStroke(new BasicStroke(7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -809,9 +825,18 @@ public final class DeliveryMapPanel extends JPanel {
                 g.setColor(ROUTE);
                 g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.draw(route);
-                Location mid = cells.get(cells.size() / 2);
-                paintPill(g, center(mid), metricText(pathCost(cells, 0)), 0);
+                if (cells.size() > 1) {
+                    Location mid = cells.get(cells.size() / 2);
+                    paintPill(g, center(mid), metricText(pathCost(cells, 0)), 0);
+                }
             }
+        }
+
+        private boolean isAnimatingDeliveryArrival(RiderAgent rider) {
+            if (rider.moveStartedNanos() <= 0 || rider.previousLocation() == null
+                    || rider.previousLocation().equals(rider.location()) || riderMovementProgress(rider) >= 1) return false;
+            return simulation.orders().stream().anyMatch(order -> order.getStatus() == OrderStatus.DELIVERED
+                    && order.getRider() == rider.rider() && order.getDeliveryLocation().equals(rider.location()));
         }
 
         private void reserveMarkers() {
@@ -858,15 +883,8 @@ public final class DeliveryMapPanel extends JPanel {
 
         private void paintRiders(Graphics2D g) {
             for (RiderAgent a : simulation.riders()) {
-                double[] c = center(a.location());
-                double x = c[0], y = c[1];
-                if (a.moveStartedNanos() > 0) {
-                    double t = Math.min(1, (System.nanoTime() - a.moveStartedNanos()) / (tickDelay * .70 * 1_000_000.0));
-                    t = t * t * (3 - 2 * t);
-                    double[] b = center(a.previousLocation());
-                    x = b[0] + (c[0] - b[0]) * t;
-                    y = b[1] + (c[1] - b[1]) * t;
-                }
+                double[] position = riderPosition(a);
+                double x = position[0], y = position[1];
                 drawCircleMarker(g, x, y, RIDER, a.rider().getName().substring(0, 1), 1.12);
                 if (a.phase() == RiderAgent.Phase.WAITING_PICKUP) {
                     g.setColor(RIDER);
@@ -875,6 +893,22 @@ public final class DeliveryMapPanel extends JPanel {
                     g.draw(new Ellipse2D.Double(x - r, y - r, r * 2, r * 2));
                 }
             }
+        }
+
+        private double[] riderPosition(RiderAgent rider) {
+            double[] current = center(rider.location());
+            if (rider.moveStartedNanos() <= 0 || rider.previousLocation() == null) return current;
+            double progress = riderMovementProgress(rider);
+            double[] previous = center(rider.previousLocation());
+            return new double[]{previous[0] + (current[0] - previous[0]) * progress,
+                    previous[1] + (current[1] - previous[1]) * progress};
+        }
+
+        private double riderMovementProgress(RiderAgent rider) {
+            if (rider.moveStartedNanos() <= 0) return 1;
+            double progress = Math.min(1, (System.nanoTime() - rider.moveStartedNanos())
+                    / (tickDelay * .70 * 1_000_000.0));
+            return progress * progress * (3 - 2 * progress);
         }
 
         private void paintSelection(Graphics2D g) {
