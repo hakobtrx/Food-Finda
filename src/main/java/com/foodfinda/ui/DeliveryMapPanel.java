@@ -59,8 +59,8 @@ import com.formdev.flatlaf.FlatClientProperties;
 public final class DeliveryMapPanel extends JPanel {
     private static final Color YELLOW = new Color(253, 203, 65), INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107), BG = new Color(243, 243, 243);
     private static final Color MAP_BG = new Color(248, 250, 253);
-    private static final Color EDGE = new Color(193, 207, 225, 100), SLOW_EDGE = new Color(151, 181, 216, 145);
-    private static final Color NODE = new Color(180, 194, 211), SLOW_NODE = new Color(102, 143, 190);
+    private static final Color EDGE = new Color(158, 179, 208, 165), SLOW_EDGE = new Color(124, 159, 204, 220);
+    private static final Color NODE = new Color(128, 146, 171), SLOW_NODE = new Color(78, 118, 168), JUNCTION = new Color(56, 80, 110);
     private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102), ROUTE = YELLOW;
     private final MapSimulation simulation;
     private final boolean addressPickerMode;
@@ -322,7 +322,8 @@ public final class DeliveryMapPanel extends JPanel {
         JPanel legend = new JPanel(new GridLayout(0, 2, 8, 5));
         legend.setOpaque(false);
         legend.setAlignmentX(Component.LEFT_ALIGNMENT);
-        legend.add(legendItem("Junction", new Color(93, 121, 155), 0));
+        legend.add(legendItem("Road node", NODE, 0));
+        legend.add(legendItem("Junction", JUNCTION, 0));
         legend.add(legendItem("Slow strand", SLOW_EDGE, 1));
         legend.add(legendItem("Route", ROUTE, 1));
         legend.add(legendItem("Restaurant", RESTAURANT, 2));
@@ -652,7 +653,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private void paintEdges(Graphics2D g) {
-            g.setStroke(new BasicStroke(1f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             for (int y = 0; y < GridMap.ROWS; y++) {
                 for (int x = 0; x < GridMap.COLS; x++) {
                     Location p = new Location(x, y);
@@ -683,9 +684,9 @@ public final class DeliveryMapPanel extends JPanel {
                     g.fill(new Ellipse2D.Double(c[0] - r, c[1] - r + 1.5, r * 2, r * 2));
                     g.setColor(Color.WHITE);
                     g.fill(new Ellipse2D.Double(c[0] - r, c[1] - r, r * 2, r * 2));
-                    g.setColor(JUNCTIONS.contains(p) ? new Color(93, 121, 155) :
+                    g.setColor(JUNCTIONS.contains(p) ? JUNCTION :
                             simulation.grid().terrain(p) == GridMap.Terrain.SLOW_ROAD ? SLOW_NODE : NODE);
-                    double core = JUNCTIONS.contains(p) ? r * .72 : r * .52;
+                    double core = JUNCTIONS.contains(p) ? r * .76 : r * .62;
                     g.fill(new Ellipse2D.Double(c[0] - core, c[1] - core, core * 2, core * 2));
                 }
             }
@@ -808,7 +809,7 @@ public final class DeliveryMapPanel extends JPanel {
                     graphTop + (p.y() + .5) * pitchY + jitterY};
         }
 
-        private double nodeRadius() { return Math.max(2.0, Math.min(3.3, cell * .24)); }
+        private double nodeRadius() { return Math.max(2.4, Math.min(4.2, cell * .28)); }
         private double markerRadius() { return Math.max(7.0, Math.min(9.0, cell * .58)); }
 
         private void drawCircleMarker(Graphics2D g, double x, double y, Color color, String text, double scale) {
