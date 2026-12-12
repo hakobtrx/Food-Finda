@@ -1,20 +1,61 @@
 package com.foodfinda.ui;
 
-import com.formdev.flatlaf.FlatClientProperties;
-import com.foodfinda.map.*;
-import com.foodfinda.models.*;
-
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import java.awt.*;
-import java.awt.event.*;
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridLayout;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.awt.font.GlyphVector;
-import java.awt.geom.*;
-import java.util.*;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
-@SuppressWarnings("serial")
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.UIManager;
+import javax.swing.border.EmptyBorder;
+
+import com.foodfinda.map.DemoMapLayout;
+import com.foodfinda.map.DijkstraRouter;
+import com.foodfinda.map.GridMap;
+import com.foodfinda.map.MapSimulation;
+import com.foodfinda.map.RiderAgent;
+import com.foodfinda.models.FoodOrder;
+import com.foodfinda.models.Location;
+import com.foodfinda.models.OrderStatus;
+import com.foodfinda.models.Restaurant;
+import com.formdev.flatlaf.FlatClientProperties;
+
 public final class DeliveryMapPanel extends JPanel {
     private static final Color YELLOW = new Color(253, 203, 65), INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107), BG = new Color(243, 243, 243);
     private static final Color MAP_BG = new Color(248, 250, 253);
@@ -26,10 +67,8 @@ public final class DeliveryMapPanel extends JPanel {
     private final Consumer<Location> addressSelectionHandler;
     private final MapView map;
     private final RoundedPanel live = new RoundedPanel(Color.WHITE, 16, new Color(232, 234, 232));
-    private final JLabel message = new JLabel("Select a delivery zone, or drag a marker to move it.");
+    private final JLabel message = new JLabel("Select a node to preview the route, or drag a marker to move it.");
     private final JComboBox<String> restaurant;
-    private final JCheckBox urgent = new JCheckBox("Urgent");
-    private final JButton place = primaryButton("Place demo order");
     private final List<Runnable> listeners = new ArrayList<>();
     private final javax.swing.Timer tickTimer, repaintTimer;
     private Location selection;
@@ -128,14 +167,8 @@ public final class DeliveryMapPanel extends JPanel {
         JPanel second = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         second.setOpaque(false);
         second.add(label("Restaurant"));
-        styleControl(restaurant, "Restaurant", "Choose the restaurant for this map delivery.");
+        styleControl(restaurant, "Restaurant", "Choose the restaurant for route preview.");
         second.add(restaurant);
-        urgent.setOpaque(false);
-        styleControl(urgent, "Urgent", "Mark this delivery as urgent.");
-        second.add(urgent);
-        styleControl(place, "Place demo order", "Place a demo order at the selected node.");
-        place.setEnabled(false);
-        second.add(place);
 
         message.setFont(message.getFont().deriveFont(12f));
         message.setForeground(MUTED);
@@ -166,9 +199,8 @@ public final class DeliveryMapPanel extends JPanel {
             running = false;
             start.setText("Start");
             selection = null;
-            place.setEnabled(false);
             simulation.reset();
-            message.setText("Select a delivery zone, or drag a marker to move it.");
+            message.setText("Select a node to preview the route, or drag a marker to move it.");
             clearError();
             map.repaint();
             notifyState();
@@ -180,29 +212,15 @@ public final class DeliveryMapPanel extends JPanel {
         restaurant.addActionListener(e -> {
             if (selection != null) {
                 String err = simulation.validateDropoff(selection, (String) restaurant.getSelectedItem());
-                if (err == null) {
-                    place.setEnabled(true);
+                String previewError = simulation.dropoffs().contains(selection)
+                        ? simulation.validateDropoff(selection, (String) restaurant.getSelectedItem(), true) : err;
+                if (err == null || previewError == null) {
                     clearError();
                 } else {
-                    place.setEnabled(false);
                     selection = null;
                     setError(err);
                     map.repaint();
                 }
-            }
-        });
-        place.addActionListener(e -> {
-            if (selection == null) return;
-            try {
-                simulation.placeOrder((String) restaurant.getSelectedItem(), "Map delivery", selection, urgent.isSelected());
-                selection = null;
-                place.setEnabled(false);
-                message.setText("Order placed successfully.");
-                clearError();
-                map.repaint();
-            } catch (IllegalArgumentException ex) {
-                place.setEnabled(false);
-                setError(ex.getMessage());
             }
         });
         return card;
@@ -237,7 +255,6 @@ public final class DeliveryMapPanel extends JPanel {
         c.setToolTipText(tip);
         int width;
         if (c instanceof JComboBox) width = 120;
-        else if (c instanceof JCheckBox) width = 82;
         else if (c instanceof JButton b) {
             b.setFont(new Font("Poppins", Font.BOLD, 13));
             width = Math.max(78, b.getFontMetrics(b.getFont()).stringWidth(b.getText()) + 34);
@@ -327,13 +344,15 @@ public final class DeliveryMapPanel extends JPanel {
         if (agent == null || order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.CANCELLED) return 0;
         DijkstraRouter router = new DijkstraRouter();
         int cost = 0;
-        if (agent.phase() == RiderAgent.Phase.TO_RESTAURANT) {
-            cost += router.route(simulation.grid(), agent.location(), order.getRestaurant().location()).totalCost();
-            cost += router.route(simulation.grid(), order.getRestaurant().location(), order.getDeliveryLocation()).totalCost();
-        } else if (agent.phase() == RiderAgent.Phase.WAITING_PICKUP) {
-            cost += router.route(simulation.grid(), order.getRestaurant().location(), order.getDeliveryLocation()).totalCost();
-        } else if (agent.phase() == RiderAgent.Phase.TO_CUSTOMER) {
-            cost += router.route(simulation.grid(), agent.location(), order.getDeliveryLocation()).totalCost();
+        switch (agent.phase()) {
+            case TO_RESTAURANT -> {
+                cost += router.route(simulation.grid(), agent.location(), order.getRestaurant().location()).totalCost();
+                cost += router.route(simulation.grid(), order.getRestaurant().location(), order.getDeliveryLocation()).totalCost();
+            }
+            case WAITING_PICKUP -> cost += router.route(simulation.grid(), order.getRestaurant().location(), order.getDeliveryLocation()).totalCost();
+            case TO_CUSTOMER -> cost += router.route(simulation.grid(), agent.location(), order.getDeliveryLocation()).totalCost();
+            default -> {
+            }
         }
         return cost;
     }
@@ -440,7 +459,6 @@ public final class DeliveryMapPanel extends JPanel {
         };
     }
 
-    @SuppressWarnings("serial")
     private static final class RoundedPanel extends JPanel {
         final Color fill, border;
         final int arc;
@@ -459,7 +477,6 @@ public final class DeliveryMapPanel extends JPanel {
         }
     }
 
-    @SuppressWarnings("serial")
     private final class MapView extends JPanel {
         private static final Location HUB = new Location(0, 0);
         private static final List<Location> JUNCTIONS = List.of(new Location(1,3), new Location(5,8), new Location(8,4),
@@ -523,14 +540,12 @@ public final class DeliveryMapPanel extends JPanel {
                             ? simulation.validateDropoff(p, (String) restaurant.getSelectedItem(), true) : err;
                     if (err == null || previewError == null) {
                         selection = p;
-                        place.setEnabled(err == null);
-                        message.setText(err == null ? "Drop-off set at " + zoneName(p) + "." : zoneName(p) + " selected for route preview; this zone already has an active order.");
+                        message.setText(err == null ? "Route preview set to " + zoneName(p) + "." : zoneName(p) + " selected for route preview; this zone already has an active order.");
                         clearError();
                     } else {
                         invalid = p;
                         invalidAt = System.currentTimeMillis();
                         selection = null;
-                        place.setEnabled(false);
                         setError(err);
                     }
                     repaint();

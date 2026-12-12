@@ -1,7 +1,6 @@
 package com.foodfinda.map;
 
 import com.foodfinda.models.Location;
-import java.util.List;
 
 /** Headless checks for saved delivery pins and shared-pin orders. */
 public final class DeliveryPinSelfTest {
