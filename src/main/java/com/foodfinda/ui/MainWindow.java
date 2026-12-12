@@ -138,7 +138,7 @@ public final class MainWindow {
         JPanel restaurantsHeading=new JPanel(new BorderLayout());restaurantsHeading.setOpaque(false);
         restaurantsHeading.add(label("Popular restaurants",20,true,INK),BorderLayout.WEST);
         restaurantsHeading.add(label("See what’s cooking nearby",12,false,MUTED),BorderLayout.EAST);body.add(restaurantsHeading);body.add(Box.createVerticalStrut(12));
-        homeFeatured=new JPanel(new GridLayout(1,2,16,0));homeFeatured.setOpaque(false);homeFeatured.setPreferredSize(new Dimension(900,410));homeFeatured.setMaximumSize(new Dimension(Integer.MAX_VALUE,410));body.add(homeFeatured);
+        homeFeatured=new JPanel(new GridLayout(1,2,16,0));homeFeatured.setOpaque(false);homeFeatured.setPreferredSize(new Dimension(900,340));homeFeatured.setMaximumSize(new Dimension(Integer.MAX_VALUE,340));body.add(homeFeatured);
         page.add(scroll(body),BorderLayout.CENTER);
         homeSearch.addDocumentListener(doc(this::refreshHomeSearch));
         homeSearch.addActionListener(e->{restaurantQuery=homeSearch.getText().trim();homeCategory="All";restaurantSearch.setText(restaurantQuery);showPage("Restaurants");refreshRestaurants();});
@@ -160,11 +160,10 @@ public final class MainWindow {
         facts.add(metadataItem("star",String.valueOf(place.rating)));
         facts.add(metadataItem("clock",place.eta.replace(" min"," mins")));
         facts.add(metadataItem("pin",place.branch));facts.setAlignmentX(Component.LEFT_ALIGNMENT);
-        card.add(details,BorderLayout.CENTER);card.add(facts,BorderLayout.SOUTH);card.setMaximumSize(new Dimension(Integer.MAX_VALUE,340));
+        card.add(details,BorderLayout.CENTER);card.add(facts,BorderLayout.SOUTH);card.setPreferredSize(new Dimension(420,340));card.setMaximumSize(new Dimension(Integer.MAX_VALUE,340));
         MouseAdapter openMenu=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){selectRestaurant(place);}};
         addClickListenerRecursively(card,openMenu);
         card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        card.addMouseListener(new MouseAdapter(){@Override public void mouseEntered(MouseEvent e){card.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(YELLOW,2),new EmptyBorder(8,8,10,8)));}@Override public void mouseExited(MouseEvent e){card.setBorder(new EmptyBorder(10,10,12,10));}});
         return card;
     }
     private JLabel metadataItem(String icon,String text){JLabel item=label(text,11,true,MUTED);item.setIcon(new MetadataIcon(icon));item.setIconTextGap(5);return item;}
@@ -209,7 +208,7 @@ public final class MainWindow {
         urgent=new JCheckBox("Urgent delivery");urgent.setFont(font(14,false));urgent.setOpaque(false);urgent.setToolTipText("Request priority dispatch");JPanel urgentRow=new JPanel(new BorderLayout());urgentRow.setOpaque(true);urgentRow.setBackground(new Color(250,251,252));urgentRow.setBorder(new EmptyBorder(8,10,8,10));urgentRow.add(urgent);pay.add(Box.createVerticalStrut(5));pay.add(urgentRow);left.add(pay);
         checkoutSummary=vertical();RoundedPanel summary=card(Color.WHITE,14);summary.setLayout(new BorderLayout());summary.setBorder(new EmptyBorder(18,18,18,18));summary.add(checkoutSummary,BorderLayout.NORTH);columns.add(left);columns.add(summary);
         columns.addComponentListener(new ComponentAdapter(){private boolean narrow;@Override public void componentResized(ComponentEvent e){boolean next=columns.getWidth()<820;if(narrow!=next){narrow=next;columns.setLayout(new GridLayout(narrow?2:1,narrow?1:2,0,narrow?14:0));columns.revalidate();}}});
-        p.add(scroll(columns),BorderLayout.CENTER);DocumentListener live=doc(this::refreshCheckout);customerName.getDocument().addDocumentListener(live);customerPhone.getDocument().addDocumentListener(live);deliveryNote.getDocument().addDocumentListener(live);urgent.addActionListener(e->refreshCheckout());refreshCheckout();return p;
+        p.add(scroll(columns),BorderLayout.CENTER);DocumentListener live=doc(this::refreshCheckout);customerName.getDocument().addDocumentListener(live);customerPhone.getDocument().addDocumentListener(live);urgent.addActionListener(e->refreshCheckout());refreshCheckout();return p;
     }
     private void addField(JPanel panel,String name,JComponent field,String placeholder){
         JPanel group=new JPanel();group.setOpaque(false);group.setLayout(new BoxLayout(group,BoxLayout.Y_AXIS));JLabel caption=label(name,13,true,INK);caption.setAlignmentX(Component.LEFT_ALIGNMENT);group.add(caption);group.add(Box.createVerticalStrut(6));
