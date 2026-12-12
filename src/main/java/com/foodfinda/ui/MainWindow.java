@@ -120,7 +120,7 @@ public final class MainWindow {
         copy.add(label("<html>Good food,<br>good mood.</html>",25,true,INK));
         copy.add(Box.createVerticalStrut(8));
         copy.add(label("Find the dishes you love from local favorites.",14,false,MUTED));
-        copy.add(Box.createVerticalStrut(17));
+        copy.add(Box.createVerticalStrut(8));
         JButton explore=UiStyles.primary("Explore restaurants");explore.setAlignmentX(Component.LEFT_ALIGNMENT);explore.addActionListener(e->{homeCategory="All";showPage("Restaurants");});copy.add(explore);
         hero.add(copy,BorderLayout.CENTER);
         hero.add(new FoodArt("Jollibee","Favorites",330,190,16,false,restaurants.get(0).cover),BorderLayout.EAST);
@@ -131,7 +131,8 @@ public final class MainWindow {
         JPanel cats=new JPanel(new GridLayout(0,3,14,12));cats.setOpaque(false);
         for(String category:categories().stream().limit(6).toList()){
             RoundedPanel tile=card(Color.WHITE,15);tile.setLayout(new BorderLayout(11,0));tile.setBorder(new EmptyBorder(9,11,9,11));
-            tile.add(new FoodArt(category,"",66,58,12,false,null),BorderLayout.WEST);tile.add(label(category,14,true,INK),BorderLayout.CENTER);
+            String imagePath=switch(category){case "Burgers"->"/images/food/jollibee/burgers/yumburger-solo.jpg";case "Chicken Inasal"->"/images/food/mang-inasal/chicken-inasal/Paa Large - PM1 (with drink).jpg";case "Chickenjoy"->"/images/food/jollibee/chickenjoy/1-pc-chickenjoy-solo.jpg";case "Drinks & Desserts"->"/images/food/mcdo/drinks-desserts/oreo-mcflurry.jpg";case "Halo-Halo"->"/images/food/mang-inasal/halo-halo/Crema de Leche Halo-Halo Regular.jpg";case "Inumin Atbp"->"/images/food/mang-inasal/inumin-atbp/Iced Tea Medium.jpg";case "Buddy Fiesta"->"/images/food/mang-inasal/buddy-fiesta/Chicken Inasal Paa & Pork BBQ.jpg";case "Chicken"->"/images/food/mcdo/chicken/chicken-item-26.jpg";case "Desserts & Sweet Pies"->"/images/food/jollibee/desserts-sweet-pies/peach-mango-pie.jpg";default->null;};
+            tile.add(new FoodArt(category,"",66,58,12,false,imagePath),BorderLayout.WEST);tile.add(label(category,14,true,INK),BorderLayout.CENTER);
             tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));tile.addMouseListener(click(e->{FoodPlace target=selected.items.stream().anyMatch(item->item.category.equalsIgnoreCase(category))?selected:restaurants.stream().filter(place->place.items.stream().anyMatch(item->item.category.equalsIgnoreCase(category))).findFirst().orElse(null);if(target!=null)selectRestaurant(target,category);}));cats.add(tile);
         }
         cats.setPreferredSize(new Dimension(900,145));body.add(cats);body.add(Box.createVerticalStrut(27));
