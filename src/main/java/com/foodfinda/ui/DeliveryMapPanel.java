@@ -58,7 +58,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 
 public final class DeliveryMapPanel extends JPanel {
     private static final Color YELLOW = new Color(253, 203, 65), INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107), BG = new Color(243, 243, 243);
-    private static final Color MAP_BG = new Color(248, 250, 253);
+    private static final Color MAP_BG = Color.WHITE;
     private static final Color EDGE = new Color(158, 179, 208, 165), SLOW_EDGE = new Color(124, 159, 204, 220);
     private static final Color NODE = new Color(128, 146, 171), SLOW_NODE = new Color(78, 118, 168), JUNCTION = new Color(56, 80, 110);
     private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102), ROUTE = YELLOW;
@@ -78,7 +78,7 @@ public final class DeliveryMapPanel extends JPanel {
     private final boolean addressPickerMode;
     private final Consumer<Location> addressSelectionHandler;
     private final MapView map;
-    private final RoundedPanel live = new RoundedPanel(Color.WHITE, 16, new Color(232, 234, 232));
+    private final JPanel live = new JPanel();
     private final JLabel message = new JLabel("Select a node to preview the route, or drag a marker to move it.");
     private final JComboBox<String> restaurant;
     private final List<Runnable> listeners = new ArrayList<>();
@@ -98,7 +98,7 @@ public final class DeliveryMapPanel extends JPanel {
         this.addressPickerMode = addressSelectionHandler != null;
         this.addressSelectionHandler = addressSelectionHandler == null ? p -> { } : addressSelectionHandler;
         map = new MapView();
-        setLayout(new BorderLayout(addressPickerMode ? 0 : 10, addressPickerMode ? 0 : 10));
+        setLayout(new BorderLayout(0, 0));
         setBackground(addressPickerMode ? MAP_BG : BG);
         restaurant = new JComboBox<>(sim.restaurantNames().toArray(String[]::new));
         if (addressRestaurant != null) restaurant.setSelectedItem(addressRestaurant);
@@ -106,10 +106,12 @@ public final class DeliveryMapPanel extends JPanel {
             buildLivePanel();
             JScrollPane liveScroll = new JScrollPane(live);
             liveScroll.setBorder(null);
-            liveScroll.getViewport().setBackground(Color.WHITE);
+            liveScroll.getViewport().setBackground(BG);
             liveScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            liveScroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
             liveScroll.setPreferredSize(new Dimension(300, 0));
             liveScroll.getVerticalScrollBar().setPreferredSize(new Dimension(10, 0));
+            liveScroll.getVerticalScrollBar().setUnitIncrement(18);
             liveScroll.putClientProperty("JScrollPane.smoothScrolling", true);
             add(liveScroll, BorderLayout.EAST);
         }
@@ -287,64 +289,103 @@ public final class DeliveryMapPanel extends JPanel {
 
     private void buildLivePanel() {
         live.setLayout(new BoxLayout(live, BoxLayout.Y_AXIS));
-        live.setBorder(new EmptyBorder(16, 16, 16, 16));
-        live.setPreferredSize(new Dimension(320, 0));
+        live.setBackground(BG);
+        live.setBorder(new EmptyBorder(12, 12, 12, 12));
     }
 
     private void refreshLive() {
         live.removeAll();
-        live.add(title("Riders"));
-        for (RiderAgent r : simulation.riders()) {
-            JPanel row = new JPanel(new BorderLayout(8, 0));
-            row.setOpaque(false);
-            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel riders = section("Riders");
+        List<RiderAgent> riderAgents = simulation.riders();
+        if (riderAgents.isEmpty()) riders.add(emptyState("No riders available"));
+        for (RiderAgent r : riderAgents) {
+            JPanel row = entry();
+            JPanel heading = new JPanel(new BorderLayout(8, 0));
+            heading.setOpaque(false);
+            JLabel name = text(r.rider().getName(), 12, true, INK);
+            heading.add(name, BorderLayout.CENTER);
+            heading.add(statusBadge(phaseName(r.phase()), phaseColor(r.phase())), BorderLayout.EAST);
             row.add(statusDot(phaseColor(r.phase())), BorderLayout.WEST);
-            String batch = r.load().size() > 1 ? " · " + r.load().size() + " orders" : "";
-            row.add(html("<b>" + esc(r.rider().getName()) + "</b> · " + phaseName(r.phase()) + batch + " · " + r.location(), 230), BorderLayout.CENTER);
-            live.add(row);
-            live.add(Box.createVerticalStrut(5));
+            row.add(heading, BorderLayout.CENTER);
+            String orderCount = r.load().size() > 1 ? " · " + r.load().size() + " orders" : "";
+            JLabel details = text("At " + r.location() + orderCount, 11, false, MUTED);
+            details.setBorder(new EmptyBorder(4, 20, 0, 0));
+            row.add(details, BorderLayout.SOUTH);
+            riders.add(row);
+            riders.add(Box.createVerticalStrut(6));
         }
+        live.add(riders);
+        live.add(Box.createVerticalStrut(10));
 
-        live.add(title("Orders"));
+        JPanel orders = section("Orders");
         if (simulation.orders().isEmpty()) {
-            live.add(wrap("No orders yet."));
+            orders.add(emptyState("No orders yet"));
         } else {
             for (FoodOrder o : simulation.orders()) {
                 int remain = simulation.remainingCost(o);
                 String rider = o.getRider() == null ? "Pending" : o.getRider().getName();
-                live.add(html("<b>#" + o.getId() + "</b> · " + esc(o.getRestaurant().name()) + "<br>"
-                        + orderStatusName(o.getStatus()) + " · " + esc(rider) + " · " + remain + " nodes left<br>"
-                        + "Drop-off " + o.getDeliveryLocation() + " · " + metricText(remain), 250));
-                live.add(Box.createVerticalStrut(6));
+                JPanel row = entry();
+                JPanel heading = new JPanel(new BorderLayout(6, 0));
+                heading.setOpaque(false);
+                heading.add(text("Order #" + o.getId(), 12, true, INK), BorderLayout.WEST);
+                heading.add(statusBadge(orderStatusName(o.getStatus()), orderStatusColor(o.getStatus())), BorderLayout.EAST);
+                row.add(heading, BorderLayout.NORTH);
+                JLabel details = text(rider + " · " + remain + " nodes left", 11, false, MUTED);
+                details.setBorder(new EmptyBorder(4, 0, 0, 0));
+                JPanel content = new JPanel(new BorderLayout());
+                content.setOpaque(false);
+                content.add(html("<b>" + esc(o.getRestaurant().name()) + "</b>", 210), BorderLayout.NORTH);
+                JPanel secondary = new JPanel();
+                secondary.setOpaque(false);
+                secondary.setLayout(new BoxLayout(secondary, BoxLayout.Y_AXIS));
+                secondary.add(details);
+                secondary.add(html("Drop-off " + esc(o.getDeliveryLocation().toString()) + " · " + metricText(remain), 210));
+                content.add(secondary, BorderLayout.CENTER);
+                row.add(content, BorderLayout.CENTER);
+                orders.add(row);
+                orders.add(Box.createVerticalStrut(6));
             }
         }
+        live.add(orders);
+        live.add(Box.createVerticalStrut(10));
 
-        live.add(title("Events"));
+        JPanel eventsSection = section("Events");
         List<String> events = simulation.recentEvents().stream().limit(4).toList();
         if (events.isEmpty()) {
-            live.add(wrap("No recent events."));
+            eventsSection.add(emptyState("No recent events"));
         } else {
             for (String ev : events) {
-                live.add(html(esc(ev), 250));
-                live.add(Box.createVerticalStrut(3));
+                JPanel event = new JPanel(new BorderLayout(8, 0));
+                event.setOpaque(false);
+                event.setAlignmentX(Component.LEFT_ALIGNMENT);
+                event.add(statusDot(YELLOW), BorderLayout.WEST);
+                JLabel description = html(esc(ev), 210);
+                description.setForeground(INK);
+                description.setVerticalAlignment(JLabel.TOP);
+                event.add(description, BorderLayout.CENTER);
+                eventsSection.add(event);
+                eventsSection.add(Box.createVerticalStrut(6));
             }
         }
+        live.add(eventsSection);
+        live.add(Box.createVerticalStrut(10));
 
-        live.add(title("Legend"));
-        JPanel legend = new JPanel(new GridLayout(0, 2, 8, 5));
+        JPanel legendSection = section("Legend");
+        JPanel legend = new JPanel(new GridLayout(0, 2, 6, 8));
         legend.setOpaque(false);
         legend.setAlignmentX(Component.LEFT_ALIGNMENT);
         legend.add(legendItem("Road node", NODE, 0));
         legend.add(legendItem("Junction", JUNCTION, 0));
-        legend.add(legendItem("Slow strand", SLOW_EDGE, 1));
+        legend.add(legendItem("Slow road", SLOW_EDGE, 1));
         legend.add(legendItem("Route", ROUTE, 1));
         legend.add(legendItem("Restaurant", RESTAURANT, 2));
         legend.add(legendItem("Rider", RIDER, 0));
         legend.add(legendItem("Delivery node", DROPOFF, 2));
         legend.add(legendItem("Homes A/B/C", new Color(239, 145, 20), 2));
         legend.add(legendItem("Hub", new Color(39, 44, 52), 2));
-        legend.add(legendItem("Selected", YELLOW, 3));
-        live.add(legend);
+        legend.add(legendItem("Selected node", YELLOW, 3));
+        legendSection.add(legend);
+        live.add(legendSection);
 
         live.revalidate();
         live.repaint();
@@ -358,16 +399,70 @@ public final class DeliveryMapPanel extends JPanel {
         return String.format(Locale.ROOT, "%.1f km / %d min", routeCost * 0.25, routeCost * 2);
     }
 
-    private JLabel title(String text) {
-        JLabel l = new JLabel(text);
-        l.setFont(l.getFont().deriveFont(Font.BOLD, 13f));
-        l.setForeground(INK);
-        l.setBorder(new EmptyBorder(12, 0, 6, 0));
-        l.setAlignmentX(Component.LEFT_ALIGNMENT);
-        return l;
+    private JPanel section(String title) {
+        RoundedPanel card = new RoundedPanel(Color.WHITE, 14, new Color(229, 232, 236));
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(new EmptyBorder(12, 12, 12, 12));
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+        JLabel heading = text(title, 13, true, INK);
+        heading.setBorder(new EmptyBorder(0, 0, 9, 0));
+        card.add(heading);
+        return card;
     }
 
-    private JLabel wrap(String text) { return html(esc(text), 250); }
+    private JPanel entry() {
+        JPanel row = new JPanel(new BorderLayout(8, 0));
+        row.setOpaque(true);
+        row.setBackground(new Color(248, 250, 253));
+        row.setBorder(new EmptyBorder(9, 9, 9, 9));
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+        return row;
+    }
+
+    private JPanel emptyState(String message) {
+        JPanel empty = new JPanel(new BorderLayout());
+        empty.setOpaque(true);
+        empty.setBackground(new Color(248, 250, 253));
+        empty.setBorder(new EmptyBorder(10, 10, 10, 10));
+        empty.setAlignmentX(Component.LEFT_ALIGNMENT);
+        empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+        empty.add(text(message, 11, false, MUTED), BorderLayout.CENTER);
+        return empty;
+    }
+
+    private JLabel text(String value, float size, boolean bold, Color color) {
+        JLabel label = new JLabel(value);
+        label.setFont(label.getFont().deriveFont(bold ? Font.BOLD : Font.PLAIN, size));
+        label.setForeground(color);
+        return label;
+    }
+
+    private JLabel statusBadge(String value, Color color) {
+        JLabel badge = text(value, 10, true, INK);
+        badge.setOpaque(true);
+        badge.setBackground(blend(color, Color.WHITE, .84));
+        badge.setBorder(new EmptyBorder(4, 7, 4, 7));
+        return badge;
+    }
+
+    private static Color blend(Color color, Color background, double amount) {
+        double foregroundAmount = 1 - amount;
+        return new Color((int)(color.getRed() * foregroundAmount + background.getRed() * amount),
+                (int)(color.getGreen() * foregroundAmount + background.getGreen() * amount),
+                (int)(color.getBlue() * foregroundAmount + background.getBlue() * amount));
+    }
+
+    private static Color orderStatusColor(OrderStatus status) {
+        return switch (status) {
+            case PLACED -> new Color(130, 140, 150);
+            case CONFIRMED -> new Color(70, 150, 100);
+            case OUT_FOR_DELIVERY -> RIDER;
+            case DELIVERED -> DROPOFF;
+            case CANCELLED -> new Color(190, 90, 90);
+        };
+    }
 
     private JLabel html(String text, int width) {
         JLabel l = new JLabel("<html><div style='width:" + width + "px'>" + text.replace("\n", "<br>") + "</div></html>");
@@ -426,7 +521,7 @@ public final class DeliveryMapPanel extends JPanel {
         return row;
     }
 
-    private static String esc(String text) { return text == null ? "" : text.replace("&", "&amp;"); }
+    private static String esc(String text) { return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
 
     private static Color phaseColor(RiderAgent.Phase p) {
         return switch (p) {

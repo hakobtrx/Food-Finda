@@ -11,7 +11,7 @@ final class UiStyles {
     private UiStyles() {}
 
     static JButton primary(String text) { return button(text, "#F6B93B", "#202321"); }
-    static JButton secondary(String text) { return button(text, "#FFFFFF", "#2A5B43"); }
+    static JButton secondary(String text) { return button(text, "#FFFFFF", "#202321"); }
 
     static JButton ghost(String text, String tooltip) {
         JButton button = button(text, "#FFFFFF", "#707672");
@@ -22,9 +22,9 @@ final class UiStyles {
     }
 
     static JButton pill(String text, boolean active) {
-        JButton button = button(text, active ? "#FFF1CF" : "#FFFFFF", active ? "#2A5B43" : "#626A65");
+        JButton button = button(text, active ? "#FFF1CF" : "#FFFFFF", active ? "#202321" : "#626A65");
         button.setBackground(active ? new Color(255, 241, 207) : Color.WHITE);
-        button.setForeground(active ? new Color(42, 91, 67) : new Color(98, 106, 101));
+        button.setForeground(active ? new Color(32, 35, 33) : new Color(98, 106, 101));
         return button;
     }
 
