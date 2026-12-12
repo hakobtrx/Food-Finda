@@ -509,19 +509,21 @@ public final class DeliveryMapPanel extends JPanel {
             addMouseMotionListener(new MouseMotionAdapter() {
                 @Override public void mouseMoved(MouseEvent e) {
                     hover = cellAt(e.getPoint());
+                    if (hover != null && HIDDEN_NODES.contains(hover)) hover = null;
                     boolean draggable = !addressPickerMode && anchorAt(hover) != null;
                     setCursor(draggable || hover != null && selectable(hover)
                             ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
                     repaint();
                 }
                 @Override public void mouseDragged(MouseEvent e) {
-                    if (dragging != null) { hover = cellAt(e.getPoint()); repaint(); }
+                    if (dragging != null) { hover = cellAt(e.getPoint()); if (hover != null && HIDDEN_NODES.contains(hover)) hover = null; repaint(); }
                 }
             });
             addMouseListener(new MouseAdapter() {
                 @Override public void mouseExited(MouseEvent e) { hover = null; repaint(); }
                 @Override public void mousePressed(MouseEvent e) {
-                    dragging = addressPickerMode ? null : anchorAt(cellAt(e.getPoint()));
+                    Location p = cellAt(e.getPoint());
+                    dragging = addressPickerMode || p != null && HIDDEN_NODES.contains(p) ? null : anchorAt(p);
                 }
                 @Override public void mouseReleased(MouseEvent e) {
                     if (dragging == null) return;
@@ -539,7 +541,7 @@ public final class DeliveryMapPanel extends JPanel {
                 @Override public void mouseClicked(MouseEvent e) {
                     if (suppressClick) { suppressClick = false; return; }
                     Location p = cellAt(e.getPoint());
-                    if (p == null) return;
+                    if (p == null || HIDDEN_NODES.contains(p)) return;
                     if (!addressPickerMode && anchorAt(p) != null) return;
                     if (addressPickerMode) {
                         if (homeIndex(p) < 0) { invalid = p; invalidAt = System.currentTimeMillis(); }
@@ -578,6 +580,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private boolean selectable(Location p) {
+            if (p == null || HIDDEN_NODES.contains(p) || !simulation.grid().walkable(p)) return false;
             if (addressPickerMode) return simulation.dropoffs().contains(p) && validateAddressHome(p) == null;
             List<Location> restaurantSpots = simulation.restaurants().stream().map(Restaurant::location).toList();
             boolean riderHere = simulation.riders().stream().anyMatch(r -> r.location().equals(p));
@@ -603,7 +606,8 @@ public final class DeliveryMapPanel extends JPanel {
                 if (distance < best) { best = distance; closest = candidate; }
             }
             double hitRadius = Math.max(12, Math.min(graphWidth / GridMap.COLS, graphHeight / GridMap.ROWS) * .68);
-            return best <= hitRadius * hitRadius ? closest : null;
+            if (best > hitRadius * hitRadius || closest == null || HIDDEN_NODES.contains(closest)) return null;
+            return closest;
         }
 
         @Override public String getToolTipText(MouseEvent e) {
