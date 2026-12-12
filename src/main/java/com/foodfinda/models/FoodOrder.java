@@ -6,7 +6,7 @@ public class FoodOrder {
     private final int id;
     private final String customerName;
     private final Restaurant restaurant;
-    private final Location deliveryLocation;
+    private Location deliveryLocation;
     private final String item;
     private final boolean urgent;
     private final LocalDateTime placedAt;
@@ -33,6 +33,7 @@ public class FoodOrder {
     public String getCustomerName() { return customerName; }
     public Restaurant getRestaurant() { return restaurant; }
     public Location getDeliveryLocation() { return deliveryLocation; }
+    public void setDeliveryLocation(Location deliveryLocation) { this.deliveryLocation = deliveryLocation; }
     public String getItem() { return item; }
     public boolean isUrgent() { return urgent; }
     public LocalDateTime getPlacedAt() { return placedAt; }
