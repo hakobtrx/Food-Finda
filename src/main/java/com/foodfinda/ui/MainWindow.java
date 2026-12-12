@@ -237,7 +237,15 @@ public final class MainWindow {
         ordersDirty=false;ordersPanel.removeAll();
         List<FoodOrder> orders=new ArrayList<>(mapSimulation.orders());
         orders.sort(Comparator.comparingInt(FoodOrder::getId).reversed());
-        if(orders.isEmpty())ordersPanel.add(emptyState("No orders yet","Browse restaurants",()->showPage("Restaurants")));
+        if(orders.isEmpty()){
+            JPanel empty=emptyState("No orders yet","Browse restaurants",()->showPage("Restaurants"));
+            empty.setAlignmentX(Component.CENTER_ALIGNMENT);
+            empty.setPreferredSize(new Dimension(520,180));
+            empty.setMaximumSize(new Dimension(520,180));
+            ordersPanel.add(Box.createVerticalGlue());
+            ordersPanel.add(empty);
+            ordersPanel.add(Box.createVerticalGlue());
+        }
         else for(FoodOrder order:orders){
             RoundedPanel c=card(Color.WHITE,20);c.setLayout(new BorderLayout(0,16));
             c.setBorder(new EmptyBorder(22,24,20,24));c.setAlignmentX(Component.CENTER_ALIGNMENT);

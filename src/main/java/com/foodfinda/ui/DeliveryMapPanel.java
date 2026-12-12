@@ -62,6 +62,18 @@ public final class DeliveryMapPanel extends JPanel {
     private static final Color EDGE = new Color(158, 179, 208, 165), SLOW_EDGE = new Color(124, 159, 204, 220);
     private static final Color NODE = new Color(128, 146, 171), SLOW_NODE = new Color(78, 118, 168), JUNCTION = new Color(56, 80, 110);
     private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102), ROUTE = YELLOW;
+    private static final Set<Location> HIDDEN_NODES = Set.of(
+            new Location(8, 0), new Location(9, 0), new Location(10, 0), new Location(11, 0),
+            new Location(7, 1), new Location(8, 1), new Location(9, 1), new Location(10, 1), new Location(11, 1),
+            new Location(5, 3), new Location(6, 3), new Location(7, 3),
+            new Location(5, 4), new Location(6, 4), new Location(7, 4),
+            new Location(1, 5), new Location(1, 6), new Location(1, 7),
+            new Location(2, 5), new Location(2, 6), new Location(2, 7),
+            new Location(3, 5), new Location(3, 6), new Location(3, 7),
+            new Location(12, 8), new Location(12, 9), new Location(13, 8), new Location(13, 9),
+            new Location(14, 8), new Location(14, 9),
+            new Location(16, 11), new Location(16, 12), new Location(17, 11),
+            new Location(17, 12), new Location(18, 11), new Location(18, 12));
     private final MapSimulation simulation;
     private final boolean addressPickerMode;
     private final Consumer<Location> addressSelectionHandler;
@@ -657,7 +669,7 @@ public final class DeliveryMapPanel extends JPanel {
             for (int y = 0; y < GridMap.ROWS; y++) {
                 for (int x = 0; x < GridMap.COLS; x++) {
                     Location p = new Location(x, y);
-                    if (!simulation.grid().walkable(p)) continue;
+                    if (!isVisibleRoad(p)) continue;
                     if (x + 1 < GridMap.COLS) edge(g, p, new Location(x + 1, y));
                     if (y + 1 < GridMap.ROWS) edge(g, p, new Location(x, y + 1));
                 }
@@ -665,7 +677,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private void edge(Graphics2D g, Location a, Location b) {
-            if (!simulation.grid().walkable(b)) return;
+            if (!isVisibleRoad(b)) return;
             boolean slow = simulation.grid().terrain(a) == GridMap.Terrain.SLOW_ROAD
                     || simulation.grid().terrain(b) == GridMap.Terrain.SLOW_ROAD;
             g.setColor(slow ? SLOW_EDGE : EDGE);
@@ -677,7 +689,7 @@ public final class DeliveryMapPanel extends JPanel {
             for (int y = 0; y < GridMap.ROWS; y++) {
                 for (int x = 0; x < GridMap.COLS; x++) {
                     Location p = new Location(x, y);
-                    if (!simulation.grid().walkable(p)) continue;
+                    if (!isVisibleRoad(p)) continue;
                     double[] c = center(p);
                     double r = nodeRadius();
                     g.setColor(new Color(76, 99, 128, 34));
@@ -690,6 +702,10 @@ public final class DeliveryMapPanel extends JPanel {
                     g.fill(new Ellipse2D.Double(c[0] - core, c[1] - core, core * 2, core * 2));
                 }
             }
+        }
+
+        private boolean isVisibleRoad(Location p) {
+            return simulation.grid().walkable(p) && !HIDDEN_NODES.contains(p);
         }
 
         private void paintRoutes(Graphics2D g) {
