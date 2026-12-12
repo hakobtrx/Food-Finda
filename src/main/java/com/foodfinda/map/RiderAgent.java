@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class RiderAgent {
-    public enum Phase { IDLE, TO_RESTAURANT, WAITING_PICKUP, TO_CUSTOMER }
+    public enum Phase { IDLE, TO_RESTAURANT, WAITING_PICKUP, TO_CUSTOMER, RETURNING }
 
     /** Maximum number of orders a single rider can carry at once. */
     static final int CAPACITY = 2;
@@ -21,6 +21,8 @@ public final class RiderAgent {
     Location previousLocation;
     long moveStartedNanos;
     boolean available = true;
+    /** Fixed dispatch-hub bay this rider returns to after its last delivery. */
+    Location station;
 
     RiderAgent(Rider rider) { this.rider = rider; previousLocation = rider.getLocation(); }
 
@@ -30,4 +32,5 @@ public final class RiderAgent {
     public boolean hasCapacity() { return load.size() < CAPACITY; }
     public List<Location> path() { return path; } public int pathIndex() { return pathIndex; } public boolean available() { return available; }
     public Location location() { return rider.getLocation(); } public Location previousLocation() { return previousLocation; } public long moveStartedNanos() { return moveStartedNanos; }
+    public Location station() { return station; }
 }

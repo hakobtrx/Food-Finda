@@ -434,6 +434,7 @@ public final class DeliveryMapPanel extends JPanel {
             case TO_RESTAURANT -> new Color(196, 142, 18);
             case WAITING_PICKUP -> new Color(224, 161, 30);
             case TO_CUSTOMER -> RIDER;
+            case RETURNING -> new Color(96, 138, 126);
         };
     }
 
@@ -443,6 +444,7 @@ public final class DeliveryMapPanel extends JPanel {
             case TO_RESTAURANT -> "To restaurant";
             case WAITING_PICKUP -> "Waiting pickup";
             case TO_CUSTOMER -> "To customer";
+            case RETURNING -> "Returning";
         };
     }
 
@@ -475,7 +477,6 @@ public final class DeliveryMapPanel extends JPanel {
     }
 
     private final class MapView extends JPanel {
-        private static final Location HUB = new Location(0, 0);
         private static final List<Location> JUNCTIONS = List.of(new Location(1,3), new Location(5,8), new Location(8,4),
                 new Location(12,3), new Location(18,8), new Location(14,11), new Location(5,11), new Location(16,3));
         private int pad = 24;
@@ -638,7 +639,7 @@ public final class DeliveryMapPanel extends JPanel {
             for (int i = 0; i < spots.size(); i++) {
                 marker(g, spots.get(i).location(), RESTAURANT, List.of("JB", "Mc", "MI").get(i));
             }
-            marker(g, HUB, new Color(39, 44, 52), "H");
+            marker(g, DemoMapLayout.HUB, new Color(39, 44, 52), "H");
             paintRiders(g);
             paintPreview(g);
             paintSelection(g);
@@ -723,7 +724,7 @@ public final class DeliveryMapPanel extends JPanel {
             for (RiderAgent a : simulation.riders()) reserve(a.location());
             for (Location h : simulation.dropoffs()) reserve(h);
             for (Location d : simulation.activeDropoffs()) reserve(d);
-            reserve(HUB);
+            reserve(DemoMapLayout.HUB);
         }
 
         private void reserve(Location p) {
@@ -844,7 +845,7 @@ public final class DeliveryMapPanel extends JPanel {
         private void paintAnchorLabels(Graphics2D g) {
             ArrayList<String> labels = new ArrayList<>();
             ArrayList<Location> locations = new ArrayList<>();
-            labels.add("Hub"); locations.add(HUB);
+            labels.add("Hub"); locations.add(DemoMapLayout.HUB);
             List<Restaurant> spots = simulation.restaurants();
             for (int i = 0; i < spots.size(); i++) {
                 labels.add(DemoMapLayout.RESTAURANT_NAMES.get(i)); locations.add(spots.get(i).location());

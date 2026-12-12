@@ -28,6 +28,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.prefs.BackingStoreException;
 
 /** FoodFinda desktop ordering UI. All UI is constructed on the Swing EDT. */
 public final class MainWindow {
@@ -191,7 +192,7 @@ public final class MainWindow {
         JPanel info=vertical();info.add(label(item.name,14,true,INK));info.add(label(item.description,12,false,MUTED));
         info.add(Box.createVerticalStrut(5));info.add(label(money(item.price),13,true,INK));row.add(info,BorderLayout.CENTER);
         JButton add=new JButton("+"){
-            @Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);ButtonModel model=getModel();Color fill=model.isPressed()?new Color(224,164,42):model.isRollover()?new Color(255,202,73):YELLOW;int diameter=Math.min(getWidth(),getHeight())-2;int x=(getWidth()-diameter)/2,y=(getHeight()-diameter)/2+16;g.setColor(fill);g.fillOval(x,y,diameter,diameter);if(isFocusOwner()){g.setColor(new Color(42,91,67));g.setStroke(new BasicStroke(1.5f));g.drawOval(x,y,diameter-1,diameter-1);}g.setColor(Color.WHITE);g.setFont(font(22,true));FontMetrics metrics=g.getFontMetrics();g.drawString("+",(getWidth()-metrics.stringWidth("+"))/2,(getHeight()-metrics.getHeight())/2+metrics.getAscent()+16);g.dispose();}
+            @Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);ButtonModel buttonModel=getModel();Color fill=buttonModel.isPressed()?new Color(224,164,42):buttonModel.isRollover()?new Color(255,202,73):YELLOW;int diameter=Math.min(getWidth(),getHeight())-2;int x=(getWidth()-diameter)/2,y=(getHeight()-diameter)/2+16;g.setColor(fill);g.fillOval(x,y,diameter,diameter);if(isFocusOwner()){g.setColor(new Color(42,91,67));g.setStroke(new BasicStroke(1.5f));g.drawOval(x,y,diameter-1,diameter-1);}g.setColor(Color.WHITE);g.setFont(font(22,true));FontMetrics metrics=g.getFontMetrics();g.drawString("+",(getWidth()-metrics.stringWidth("+"))/2,(getHeight()-metrics.getHeight())/2+metrics.getAscent()+16);g.dispose();}
         };add.setFont(font(22,true));add.setForeground(Color.WHITE);add.setBackground(YELLOW);add.setOpaque(false);add.setBorderPainted(false);add.setFocusPainted(false);add.setContentAreaFilled(false);add.setPreferredSize(new Dimension(36,36));add.setMinimumSize(new Dimension(36,36));add.setMaximumSize(new Dimension(36,36));add.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));add.setRolloverEnabled(true);add.setToolTipText("Customize and add to cart");add.addActionListener(e->showItemDialog(item));row.add(add,BorderLayout.EAST);row.setMaximumSize(new Dimension(Integer.MAX_VALUE,122));
         return row;
     }
@@ -204,7 +205,7 @@ public final class MainWindow {
         customerName=new JTextField(profileName);customerPhone=new JTextField("09175550101");deliveryAddress=new JTextField(savedAddress==null?"":savedAddress);deliveryAddress.setEditable(false);deliveryAddress.setToolTipText("Your saved delivery address. Use Change to update the map pin.");deliveryNote=new JTextArea(3,20);deliveryNote.setLineWrap(true);deliveryNote.setWrapStyleWord(true);deliveryNote.setFont(font(14,false));
         addField(details,"Full name",customerName,"Enter your full name");addField(details,"Phone number",customerPhone,"Enter your phone number");addAddressField(details);addField(details,"Additional note",deliveryNote,"Optional delivery instructions");left.add(details);left.add(Box.createVerticalStrut(14));
         RoundedPanel pay=card(Color.WHITE,14);pay.setLayout(new BoxLayout(pay,BoxLayout.Y_AXIS));pay.setBorder(new EmptyBorder(18,18,18,18));JLabel paymentHeading=label("Payment method",18,true,INK);paymentHeading.setAlignmentX(Component.LEFT_ALIGNMENT);pay.add(paymentHeading);pay.add(Box.createVerticalStrut(12));
-        paymentGroup=new ButtonGroup();List<Runnable> updatePaymentOptions=new ArrayList<>();for(String method:List.of("Cash on delivery","GCash","Paymaya")){JRadioButton rb=new JRadioButton(method);rb.setFont(font(14,false));rb.setOpaque(false);rb.setFocusPainted(false);rb.setSelected(method.equals(payment));rb.getAccessibleContext().setAccessibleName(method);rb.setToolTipText("Choose payment display method");paymentGroup.add(rb);JPanel option=new JPanel(new BorderLayout());option.setOpaque(true);option.setMaximumSize(new Dimension(Integer.MAX_VALUE,42));Runnable updateOption=()->{boolean selected=rb.isSelected();option.setBackground(selected?new Color(255,248,225):Color.WHITE);option.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(selected?YELLOW:BORDER,1,true),new EmptyBorder(8,11,8,11)));};updatePaymentOptions.add(updateOption);option.add(rb,BorderLayout.CENTER);option.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){rb.doClick();}@Override public void mouseEntered(MouseEvent e){if(!rb.isSelected())option.setBackground(new Color(250,251,252));}@Override public void mouseExited(MouseEvent e){updateOption.run();}});rb.addActionListener(e->{updatePaymentOptions.forEach(Runnable::run);payment=method;refreshCheckout();});updateOption.run();pay.add(option);pay.add(Box.createVerticalStrut(7));}
+        paymentGroup=new ButtonGroup();List<Runnable> updatePaymentOptions=new ArrayList<>();for(String method:List.of("Cash on delivery","GCash","Paymaya")){JRadioButton rb=new JRadioButton(method);rb.setFont(font(14,false));rb.setOpaque(false);rb.setFocusPainted(false);rb.setSelected(method.equals(payment));rb.getAccessibleContext().setAccessibleName(method);rb.setToolTipText("Choose payment display method");paymentGroup.add(rb);JPanel option=new JPanel(new BorderLayout());option.setOpaque(true);option.setMaximumSize(new Dimension(Integer.MAX_VALUE,42));Runnable updateOption=()->{boolean optionSelected=rb.isSelected();option.setBackground(optionSelected?new Color(255,248,225):Color.WHITE);option.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(optionSelected?YELLOW:BORDER,1,true),new EmptyBorder(8,11,8,11)));};updatePaymentOptions.add(updateOption);option.add(rb,BorderLayout.CENTER);option.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){rb.doClick();}@Override public void mouseEntered(MouseEvent e){if(!rb.isSelected())option.setBackground(new Color(250,251,252));}@Override public void mouseExited(MouseEvent e){updateOption.run();}});rb.addActionListener(e->{updatePaymentOptions.forEach(Runnable::run);payment=method;refreshCheckout();});updateOption.run();pay.add(option);pay.add(Box.createVerticalStrut(7));}
         urgent=new JCheckBox("Urgent delivery");urgent.setFont(font(14,false));urgent.setOpaque(false);urgent.setToolTipText("Request priority dispatch");JPanel urgentRow=new JPanel(new BorderLayout());urgentRow.setOpaque(true);urgentRow.setBackground(new Color(250,251,252));urgentRow.setBorder(new EmptyBorder(8,10,8,10));urgentRow.add(urgent);pay.add(Box.createVerticalStrut(5));pay.add(urgentRow);left.add(pay);
         checkoutSummary=vertical();RoundedPanel summary=card(Color.WHITE,14);summary.setLayout(new BorderLayout());summary.setBorder(new EmptyBorder(18,18,18,18));summary.add(checkoutSummary,BorderLayout.NORTH);columns.add(left);columns.add(summary);
         columns.addComponentListener(new ComponentAdapter(){private boolean narrow;@Override public void componentResized(ComponentEvent e){boolean next=columns.getWidth()<820;if(narrow!=next){narrow=next;columns.setLayout(new GridLayout(narrow?2:1,narrow?1:2,0,narrow?14:0));columns.revalidate();}}});
@@ -264,11 +265,11 @@ public final class MainWindow {
             badgeContents.add(new StatusDot(statusInk(order.getStatus())));badgeContents.add(label(statusName(order.getStatus()),12,true,statusInk(order.getStatus())));status.add(badgeContents);
 
             JPanel topMetrics=new JPanel(new GridLayout(1,3,0,0));topMetrics.setOpaque(false);
-            JPanel payment=orderMetric("Payment method",order.getPaymentMethod(),"payment-method.png");
+            JPanel paymentMetric=orderMetric("Payment method",order.getPaymentMethod(),"payment-method.png");
             JPanel total=orderMetric("Transaction total",money(order.getTotal()),"transaction-total.png");
             JPanel state=new JPanel(new GridBagLayout());state.setOpaque(false);state.add(status);
-            payment.setBorder(new EmptyBorder(6,18,6,14));total.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,1,0,1,new Color(225,228,234)),new EmptyBorder(6,18,6,18)));
-            state.setBorder(new EmptyBorder(6,14,6,0));topMetrics.add(payment);topMetrics.add(total);topMetrics.add(state);
+            paymentMetric.setBorder(new EmptyBorder(6,18,6,14));total.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,1,0,1,new Color(225,228,234)),new EmptyBorder(6,18,6,18)));
+            state.setBorder(new EmptyBorder(6,14,6,0));topMetrics.add(paymentMetric);topMetrics.add(total);topMetrics.add(state);
 
             JPanel heading=new JPanel(new BorderLayout(18,0));heading.setOpaque(false);heading.add(title,BorderLayout.CENTER);heading.add(topMetrics,BorderLayout.EAST);
             JPanel body=vertical();body.setOpaque(false);body.add(heading);
@@ -318,10 +319,28 @@ public final class MainWindow {
             }catch(Exception ignored){ }
         }
         Icon icon=Resources.icon("/icons/"+file,width,height);
-        return icon==null?new Icon(){public int getIconWidth(){return width;}public int getIconHeight(){return height;}public void paintIcon(Component c,Graphics g,int x,int y){}}:icon;
+        return icon==null?new Icon(){@Override public int getIconWidth(){return width;}@Override public int getIconHeight(){return height;}@Override public void paintIcon(Component c,Graphics g,int x,int y){}}:icon;
     }
     private JButton orderAction(String text,boolean primary,boolean destructive){JButton button=primary?UiStyles.primary(text):UiStyles.secondary(text);button.putClientProperty(FlatClientProperties.BUTTON_TYPE,"roundRect");button.setPreferredSize(new Dimension(165,44));button.setMinimumSize(new Dimension(130,44));button.setFont(font(13,true));button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));button.setFocusPainted(false);button.setBorderPainted(true);button.setIcon(orderIcon(INK,primary?1:destructive?2:0));button.setIconTextGap(9);if(primary){button.setBackground(new Color(251,202,65));button.setForeground(INK);}else{button.setBackground(Color.WHITE);button.setForeground(INK);}return button;}
-    private Icon orderIcon(Color color,int kind){return new Icon(){public int getIconWidth(){return 17;}public int getIconHeight(){return 17;}public void paintIcon(Component c,Graphics graphics,int x,int y){Graphics2D g=(Graphics2D)graphics.create();g.setColor(color);g.setStroke(new BasicStroke(1.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));if(kind==1){Path2D pin=new Path2D.Double();pin.moveTo(x+8.5,y+16);pin.curveTo(x+7,y+13,x+2,y+8.5,x+2,y+6);pin.curveTo(x+2,y+2,x+5,y+0.5,x+8.5,y+0.5);pin.curveTo(x+12,y+0.5,x+15,y+2,x+15,y+6);pin.curveTo(x+15,y+8.5,x+10,y+13,x+8.5,y+16);g.fill(pin);g.setColor(new Color(255,255,255,225));g.fillOval(x+6,y+4,5,5);}else if(kind==0){g.drawRoundRect(x+3,y+1,x+11,y+15,2,2);g.drawLine(x+6,y+5,x+11,y+5);g.drawLine(x+6,y+8,x+11,y+8);g.drawLine(x+6,y+11,x+10,y+11);}else if(kind==2){g.drawOval(x+2,y+2,12,12);g.drawLine(x+6,y+6,x+10,y+10);g.drawLine(x+10,y+6,x+6,y+10);}else if(kind==3){g.fillOval(x+6,y+1,6,6);g.drawArc(x+2,y+7,14,10,0,180);}else if(kind==4){g.drawOval(x+1,y+10,5,5);g.drawOval(x+11,y+10,5,5);g.drawLine(x+3,y+12,x+7,y+7);g.drawLine(x+7,y+7,x+13,y+12);g.drawLine(x+3,y+12,x+11,y+12);g.fillOval(x+7,y+1,4,4);}else if(kind==5){g.drawRoundRect(x+1,y+3,15,11,2,2);g.drawLine(x+2,y+7,x+15,y+7);g.drawLine(x+4,y+11,x+8,y+11);}else if(kind==6){g.drawRoundRect(x+2,y+3,14,12,2,2);g.drawRoundRect(x+1,y+1,11,4,2,2);g.drawOval(x+11,y+8,3,3);}else if(kind==7){g.drawRoundRect(x+2,y+2,13,13,2,2);g.drawLine(x+2,y+6,x+15,y+6);g.drawLine(x+5,y+1,x+5,y+4);g.drawLine(x+12,y+1,x+12,y+4);g.drawLine(x+5,y+9,x+5,y+9);}g.dispose();}};}
+    private Icon orderIcon(Color color,int kind){return new Icon(){
+        @Override public int getIconWidth(){return 17;}
+        @Override public int getIconHeight(){return 17;}
+        @Override public void paintIcon(Component c,Graphics graphics,int x,int y){
+            Graphics2D g=(Graphics2D)graphics.create();g.setColor(color);g.setStroke(new BasicStroke(1.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            switch(kind){
+                case 1->{Path2D pin=new Path2D.Double();pin.moveTo(x+8.5,y+16);pin.curveTo(x+7,y+13,x+2,y+8.5,x+2,y+6);pin.curveTo(x+2,y+2,x+5,y+0.5,x+8.5,y+0.5);pin.curveTo(x+12,y+0.5,x+15,y+2,x+15,y+6);pin.curveTo(x+15,y+8.5,x+10,y+13,x+8.5,y+16);g.fill(pin);g.setColor(new Color(255,255,255,225));g.fillOval(x+6,y+4,5,5);}
+                case 0->{g.drawRoundRect(x+3,y+1,x+11,y+15,2,2);g.drawLine(x+6,y+5,x+11,y+5);g.drawLine(x+6,y+8,x+11,y+8);g.drawLine(x+6,y+11,x+10,y+11);}
+                case 2->{g.drawOval(x+2,y+2,12,12);g.drawLine(x+6,y+6,x+10,y+10);g.drawLine(x+10,y+6,x+6,y+10);}
+                case 3->{g.fillOval(x+6,y+1,6,6);g.drawArc(x+2,y+7,14,10,0,180);}
+                case 4->{g.drawOval(x+1,y+10,5,5);g.drawOval(x+11,y+10,5,5);g.drawLine(x+3,y+12,x+7,y+7);g.drawLine(x+7,y+7,x+13,y+12);g.drawLine(x+3,y+12,x+11,y+12);g.fillOval(x+7,y+1,4,4);}
+                case 5->{g.drawRoundRect(x+1,y+3,15,11,2,2);g.drawLine(x+2,y+7,x+15,y+7);g.drawLine(x+4,y+11,x+8,y+11);}
+                case 6->{g.drawRoundRect(x+2,y+3,14,12,2,2);g.drawRoundRect(x+1,y+1,11,4,2,2);g.drawOval(x+11,y+8,3,3);}
+                case 7->{g.drawRoundRect(x+2,y+2,13,13,2,2);g.drawLine(x+2,y+6,x+15,y+6);g.drawLine(x+5,y+1,x+5,y+4);g.drawLine(x+12,y+1,x+12,y+4);g.drawLine(x+5,y+9,x+5,y+9);}
+                default->{ }
+            }
+            g.dispose();
+        }
+    };}
     private static final class StatusDot extends JComponent{private final Color color;StatusDot(Color color){this.color=color;setPreferredSize(new Dimension(9,9));}@Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setColor(color);g.fillOval(1,1,7,7);g.dispose();}}
     private static final class OrderProgress extends JPanel{
         private final OrderStatus status;
@@ -388,7 +407,7 @@ public final class MainWindow {
                 }
             }
             syncSavedPin();
-        }catch(Exception ex){savedAddress="";savedPin=null;savedHomeIndex=-1;}
+        }catch(IllegalArgumentException|SecurityException ex){savedAddress="";savedPin=null;savedHomeIndex=-1;}
     }
     private void persistDeliveryPin(){
         try{
@@ -396,7 +415,7 @@ public final class MainWindow {
             if(savedHomeIndex<0)PREFS.remove("deliveryHome");else PREFS.putInt("deliveryHome",savedHomeIndex);
             PREFS.remove("deliveryPin");
             PREFS.flush();
-        }catch(Exception ignored){}
+        }catch(BackingStoreException|IllegalArgumentException|SecurityException ignored){}
     }
     private void syncSavedPin(){
         List<Location> homes=mapSimulation.dropoffs();
@@ -618,7 +637,7 @@ public final class MainWindow {
     static final class RoundedPanel extends JPanel{private final Color fill,border;private final int radius,thick;RoundedPanel(Color fill,int radius,Color border,int thick){this.fill=fill;this.radius=radius;this.border=border;this.thick=thick;setOpaque(false);}@Override protected void paintComponent(Graphics graphics){super.paintComponent(graphics);Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(fill);g.fill(new RoundRectangle2D.Float(0,0,getWidth()-1,getHeight()-1,radius*2,radius*2));if(border!=null){g.setColor(border);g.setStroke(new BasicStroke(thick));g.draw(new RoundRectangle2D.Float(thick/2f,thick/2f,getWidth()-thick-1,getHeight()-thick-1,radius*2,radius*2));}g.dispose();}}
     private static final class CartStepButton extends JButton{
         CartStepButton(String text){super(text);setFont(font(16,true));setForeground(INK);setContentAreaFilled(false);setOpaque(false);setBorderPainted(false);setFocusPainted(false);setRolloverEnabled(true);setPreferredSize(new Dimension(30,30));setMinimumSize(new Dimension(30,30));setMaximumSize(new Dimension(30,30));setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));}
-        @Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);ButtonModel model=getModel();int diameter=Math.min(getWidth(),getHeight())-2;int x=(getWidth()-diameter)/2,y=(getHeight()-diameter)/2;g.setColor(model.isPressed()?new Color(232,235,238):model.isRollover()?new Color(240,242,244):new Color(248,249,250));g.fillOval(x,y,diameter,diameter);g.setColor(isFocusOwner()?GREEN:new Color(220,224,228));g.setStroke(new BasicStroke(isFocusOwner()?1.5f:1f));g.drawOval(x,y,diameter-1,diameter-1);g.setColor(INK);g.setFont(getFont());FontMetrics metrics=g.getFontMetrics();g.drawString(getText(),(getWidth()-metrics.stringWidth(getText()))/2,(getHeight()-metrics.getHeight())/2+metrics.getAscent());g.dispose();}
+        @Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);ButtonModel buttonModel=getModel();int diameter=Math.min(getWidth(),getHeight())-2;int x=(getWidth()-diameter)/2,y=(getHeight()-diameter)/2;g.setColor(buttonModel.isPressed()?new Color(232,235,238):buttonModel.isRollover()?new Color(240,242,244):new Color(248,249,250));g.fillOval(x,y,diameter,diameter);g.setColor(isFocusOwner()?GREEN:new Color(220,224,228));g.setStroke(new BasicStroke(isFocusOwner()?1.5f:1f));g.drawOval(x,y,diameter-1,diameter-1);g.setColor(INK);g.setFont(getFont());FontMetrics metrics=g.getFontMetrics();g.drawString(getText(),(getWidth()-metrics.stringWidth(getText()))/2,(getHeight()-metrics.getHeight())/2+metrics.getAscent());g.dispose();}
     }
     private static final class ChoiceCheckIcon implements Icon{
         private final boolean selected;ChoiceCheckIcon(boolean selected){this.selected=selected;}

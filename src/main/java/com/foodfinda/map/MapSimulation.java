@@ -13,7 +13,7 @@ public final class MapSimulation {
     private final List<Location> dropoffs=new ArrayList<>(DemoMapLayout.DROPOFFS);
     private int tickCount,nextId=1001;
     private record Stop(Location at,FoodOrder order,boolean pickup){ }
-    public MapSimulation(){validator.validateDemoLayout(grid,router);for(int i=0;i<3;i++)restaurants.add(new Restaurant(DemoMapLayout.RESTAURANT_NAMES.get(i),DemoMapLayout.RESTAURANTS.get(i)));for(int i=0;i<4;i++)riders.add(new RiderAgent(new Rider(DemoMapLayout.RIDER_NAMES.get(i),DemoMapLayout.RIDERS.get(i))));}
+    public MapSimulation(){validator.validateDemoLayout(grid,router);for(int i=0;i<3;i++)restaurants.add(new Restaurant(DemoMapLayout.RESTAURANT_NAMES.get(i),DemoMapLayout.RESTAURANTS.get(i)));for(int i=0;i<4;i++){RiderAgent r=new RiderAgent(new Rider(DemoMapLayout.RIDER_NAMES.get(i),DemoMapLayout.RIDERS.get(i)));r.station=DemoMapLayout.HUB_STAGING.get(i);riders.add(r);}}
     public GridMap grid(){return grid;} public List<RiderAgent> riders(){return List.copyOf(riders);} public List<FoodOrder> orders(){return List.copyOf(orders);} public List<String> restaurantNames(){return restaurants.stream().map(Restaurant::name).toList();} public List<Restaurant> restaurants(){return List.copyOf(restaurants);} public List<Location> dropoffs(){return List.copyOf(dropoffs);}
     public String moveAnchor(String type,int index,Location destination){
         Objects.requireNonNull(destination,"destination");
@@ -29,14 +29,15 @@ public final class MapSimulation {
         if(occupied.contains(destination))return "That node is already occupied.";
         if(type.equals("home")){dropoffs.set(index,destination);}
         else if(type.equals("restaurant")){Restaurant old=restaurants.get(index);restaurants.set(index,new Restaurant(old.id(),old.name(),old.category(),old.address(),old.available(),old.rating(),destination));}
-        else {RiderAgent rider=riders.get(index);rider.rider().setLocation(destination);rider.previousLocation=destination;}
+        else {RiderAgent rider=riders.get(index);rider.rider().setLocation(destination);rider.previousLocation=destination;rider.station=destination;}
         notifyListeners();return null;
     }
     public List<Location> activeDropoffs(){return orders.stream().filter(o->o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED).map(FoodOrder::getDeliveryLocation).toList();}
     public int tickCount(){return tickCount;} public List<String> recentEvents(){return List.copyOf(events);} public void addChangeListener(Runnable l){listeners.add(l);}
     public Optional<FoodOrder> order(int id){return Optional.ofNullable(byId.get(id));} public Optional<String> statusOf(int id){return order(id).map(o->o.getStatus().name());}
-    public String validateDropoff(Location p,String restaurant){return validateDropoff(p,restaurant,false);} public String validateDropoff(Location p,String restaurant,boolean allowSharedDropoff){Restaurant selected=findRestaurant(restaurant);String error=validator.validateDropoff(p,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),activeDropoffs(),allowSharedDropoff);if(error!=null)return error;if(!router.route(grid,selected.location(),p).reachable())return "That cell cannot be reached from "+selected.name()+".";return null;}
-    public Location nextValidDropoff(String name){Restaurant r=findRestaurant(name);for(int y=0;y<GridMap.ROWS;y++)for(int x=0;x<GridMap.COLS;x++){Location p=new Location(x,y);if(validator.validateDropoff(p,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),activeDropoffs())==null&&router.route(grid,r.location(),p).reachable())return p;}throw new IllegalStateException("No valid reachable drop-off cells remain.");}
+    public String validateDropoff(Location p,String restaurant){return validateDropoff(p,restaurant,false);}
+    public String validateDropoff(Location p,String restaurant,boolean allowSharedDropoff){Restaurant selected=findRestaurant(restaurant);List<Location> riderSpots=dropoffs.contains(p)?List.of():riderLocations();String error=validator.validateDropoff(p,grid,restaurants.stream().map(Restaurant::location).toList(),riderSpots,activeDropoffs(),allowSharedDropoff);if(error!=null)return error;if(!router.route(grid,selected.location(),p).reachable())return "That cell cannot be reached from "+selected.name()+".";return null;}
+    public Location nextValidDropoff(String name){Restaurant r=findRestaurant(name);for(int y=0;y<GridMap.ROWS;y++)for(int x=0;x<GridMap.COLS;x++){Location p=new Location(x,y);String error=validator.validateDropoff(p,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),activeDropoffs());if(error==null&&router.route(grid,r.location(),p).reachable())return p;}throw new IllegalStateException("No valid reachable drop-off cells remain.");}
     public FoodOrder placeOrder(String name,String item,Location dropoff,boolean urgent){return placeOrder("Customer",name,item,dropoff,urgent);}
     public FoodOrder placeOrder(String customer,String name,String item,Location dropoff,boolean urgent){return placeOrder(customer,name,item,dropoff,urgent,false);}
     public FoodOrder placeOrder(String customer,String name,String item,Location dropoff,boolean urgent,boolean allowSharedDropoff){Restaurant restaurant=findRestaurant(name);String error=validator.validateDropoff(dropoff,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),activeDropoffs(),allowSharedDropoff);if(error!=null)throw new IllegalArgumentException(error);if(!router.route(grid,restaurant.location(),dropoff).reachable())throw new IllegalArgumentException("That cell cannot be reached from "+name+".");FoodOrder o=create(customer,restaurant,item,dropoff,urgent);pending.add(o);dispatch();notifyListeners();return o;}
@@ -55,10 +56,10 @@ public final class MapSimulation {
             assign(chosen,o);
         }
     }
-    /** Idle riders are preferred; busy riders only get a second order when no idle rider exists. */
+    /** Idle riders are preferred; busy riders only get a second order when no idle rider exists. Returning riders count as idle. */
     private RiderAgent chooseRider(FoodOrder o){
         RiderAgent best=null;int bestCost=Integer.MAX_VALUE;boolean idleFound=false;
-        for(RiderAgent r:riders)if(r.load.isEmpty()&&r.phase==RiderAgent.Phase.IDLE){
+        for(RiderAgent r:riders)if(r.load.isEmpty()&&(r.phase==RiderAgent.Phase.IDLE||r.phase==RiderAgent.Phase.RETURNING)){
             idleFound=true;
             int cost=router.route(grid,r.location(),o.getRestaurant().location()).totalCost();
             if(cost<bestCost||(cost==bestCost&&(best==null||r.rider().getName().compareTo(best.rider().getName())<0))){bestCost=cost;best=r;}
@@ -119,7 +120,7 @@ public final class MapSimulation {
     }
     private void retarget(RiderAgent r){
         List<Stop> stops=plan(r.load);
-        if(stops.isEmpty()){idle(r);return;}
+        if(stops.isEmpty()){returnToHub(r);return;}
         Stop next=stops.get(0);
         r.target=next.at();
         r.targetPickup=next.pickup();
@@ -132,6 +133,18 @@ public final class MapSimulation {
     private void idle(RiderAgent r){
         r.phase=RiderAgent.Phase.IDLE;r.load.clear();r.target=null;r.targetPickup=false;
         r.path=List.of();r.pathIndex=0;r.available=true;r.rider().setAvailable(true);
+    }
+    /** Send an empty rider back to its dispatch-hub staging bay. */
+    private void returnToHub(RiderAgent r){
+        Location station=r.station;
+        if(r.location().equals(station)){idle(r);return;}
+        r.target=station;
+        r.targetPickup=false;
+        r.phase=RiderAgent.Phase.RETURNING;
+        r.path=router.route(grid,r.location(),station).cells();
+        r.pathIndex=r.path.size()>1?1:0;
+        r.available=true;
+        r.rider().setAvailable(true);
     }
     private void arrive(RiderAgent r){
         if(r.targetPickup){
@@ -190,7 +203,7 @@ public final class MapSimulation {
         if(o==null||o.getStatus()==OrderStatus.OUT_FOR_DELIVERY||o.getStatus()==OrderStatus.DELIVERED||o.getStatus()==OrderStatus.CANCELLED)return false;
         pending.remove(o);
         for(RiderAgent r:riders)if(r.load.remove(o)){
-            if(r.load.isEmpty())idle(r);else retarget(r);
+            if(r.load.isEmpty())returnToHub(r);else retarget(r);
         }
         o.setRider(null);
         o.setStatus(OrderStatus.CANCELLED);

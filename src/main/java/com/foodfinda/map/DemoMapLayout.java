@@ -13,4 +13,8 @@ public final class DemoMapLayout {
     public static final List<String> HOME_LABELS = List.of("A", "B", "C");
     public static final List<String> HOME_ADDRESS_LABELS = List.of(
             "Node A \u00B7 123 Street", "Node B \u00B7 45 Garden Road", "Node C \u00B7 8 Market Lane");
+    public static final Location HUB = new Location(0, 0);
+    public static final List<Location> HUB_STAGING = List.of(
+            new Location(1, 0), new Location(2, 0),
+            new Location(0, 1), new Location(1, 1));
 }
