@@ -62,6 +62,18 @@ public final class DeliveryMapPanel extends JPanel {
     private static final Color EDGE = new Color(158, 179, 208, 165), SLOW_EDGE = new Color(124, 159, 204, 220);
     private static final Color NODE = new Color(128, 146, 171), SLOW_NODE = new Color(78, 118, 168), JUNCTION = new Color(56, 80, 110);
     private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102), ROUTE = YELLOW;
+    private static final Set<Location> HIDDEN_NODES = Set.of(
+            new Location(8, 0), new Location(9, 0), new Location(10, 0), new Location(11, 0),
+            new Location(7, 1), new Location(8, 1), new Location(9, 1), new Location(10, 1), new Location(11, 1),
+            new Location(5, 3), new Location(6, 3), new Location(7, 3),
+            new Location(5, 4), new Location(6, 4), new Location(7, 4),
+            new Location(1, 5), new Location(1, 6), new Location(1, 7),
+            new Location(2, 5), new Location(2, 6), new Location(2, 7),
+            new Location(3, 5), new Location(3, 6), new Location(3, 7),
+            new Location(12, 8), new Location(12, 9), new Location(13, 8), new Location(13, 9),
+            new Location(14, 8), new Location(14, 9),
+            new Location(16, 11), new Location(16, 12), new Location(17, 11),
+            new Location(17, 12), new Location(18, 11), new Location(18, 12));
     private final MapSimulation simulation;
     private final boolean addressPickerMode;
     private final Consumer<Location> addressSelectionHandler;
@@ -481,19 +493,21 @@ public final class DeliveryMapPanel extends JPanel {
             addMouseMotionListener(new MouseMotionAdapter() {
                 @Override public void mouseMoved(MouseEvent e) {
                     hover = cellAt(e.getPoint());
+                    if (hover != null && HIDDEN_NODES.contains(hover)) hover = null;
                     boolean draggable = !addressPickerMode && anchorAt(hover) != null;
                     setCursor(draggable || hover != null && selectable(hover)
                             ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
                     repaint();
                 }
                 @Override public void mouseDragged(MouseEvent e) {
-                    if (dragging != null) { hover = cellAt(e.getPoint()); repaint(); }
+                    if (dragging != null) { hover = cellAt(e.getPoint()); if (hover != null && HIDDEN_NODES.contains(hover)) hover = null; repaint(); }
                 }
             });
             addMouseListener(new MouseAdapter() {
                 @Override public void mouseExited(MouseEvent e) { hover = null; repaint(); }
                 @Override public void mousePressed(MouseEvent e) {
-                    dragging = addressPickerMode ? null : anchorAt(cellAt(e.getPoint()));
+                    Location p = cellAt(e.getPoint());
+                    dragging = addressPickerMode || p != null && HIDDEN_NODES.contains(p) ? null : anchorAt(p);
                 }
                 @Override public void mouseReleased(MouseEvent e) {
                     if (dragging == null) return;
@@ -511,7 +525,7 @@ public final class DeliveryMapPanel extends JPanel {
                 @Override public void mouseClicked(MouseEvent e) {
                     if (suppressClick) { suppressClick = false; return; }
                     Location p = cellAt(e.getPoint());
-                    if (p == null) return;
+                    if (p == null || HIDDEN_NODES.contains(p)) return;
                     if (!addressPickerMode && anchorAt(p) != null) return;
                     if (addressPickerMode) {
                         if (homeIndex(p) < 0) { invalid = p; invalidAt = System.currentTimeMillis(); }
@@ -550,6 +564,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private boolean selectable(Location p) {
+            if (p == null || HIDDEN_NODES.contains(p) || !simulation.grid().walkable(p)) return false;
             if (addressPickerMode) return simulation.dropoffs().contains(p) && validateAddressHome(p) == null;
             List<Location> restaurantSpots = simulation.restaurants().stream().map(Restaurant::location).toList();
             boolean riderHere = simulation.riders().stream().anyMatch(r -> r.location().equals(p));
@@ -575,7 +590,8 @@ public final class DeliveryMapPanel extends JPanel {
                 if (distance < best) { best = distance; closest = candidate; }
             }
             double hitRadius = Math.max(12, Math.min(graphWidth / GridMap.COLS, graphHeight / GridMap.ROWS) * .68);
-            return best <= hitRadius * hitRadius ? closest : null;
+            if (best > hitRadius * hitRadius || closest == null || HIDDEN_NODES.contains(closest)) return null;
+            return closest;
         }
 
         @Override public String getToolTipText(MouseEvent e) {
@@ -641,7 +657,7 @@ public final class DeliveryMapPanel extends JPanel {
             for (int y = 0; y < GridMap.ROWS; y++) {
                 for (int x = 0; x < GridMap.COLS; x++) {
                     Location p = new Location(x, y);
-                    if (!simulation.grid().walkable(p)) continue;
+                    if (!isVisibleRoad(p)) continue;
                     if (x + 1 < GridMap.COLS) edge(g, p, new Location(x + 1, y));
                     if (y + 1 < GridMap.ROWS) edge(g, p, new Location(x, y + 1));
                 }
@@ -649,7 +665,7 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private void edge(Graphics2D g, Location a, Location b) {
-            if (!simulation.grid().walkable(b)) return;
+            if (!isVisibleRoad(b)) return;
             boolean slow = simulation.grid().terrain(a) == GridMap.Terrain.SLOW_ROAD
                     || simulation.grid().terrain(b) == GridMap.Terrain.SLOW_ROAD;
             g.setColor(slow ? SLOW_EDGE : EDGE);
@@ -661,7 +677,7 @@ public final class DeliveryMapPanel extends JPanel {
             for (int y = 0; y < GridMap.ROWS; y++) {
                 for (int x = 0; x < GridMap.COLS; x++) {
                     Location p = new Location(x, y);
-                    if (!simulation.grid().walkable(p)) continue;
+                    if (!isVisibleRoad(p)) continue;
                     double[] c = center(p);
                     double r = nodeRadius();
                     g.setColor(new Color(76, 99, 128, 34));
@@ -674,6 +690,10 @@ public final class DeliveryMapPanel extends JPanel {
                     g.fill(new Ellipse2D.Double(c[0] - core, c[1] - core, core * 2, core * 2));
                 }
             }
+        }
+
+        private boolean isVisibleRoad(Location p) {
+            return simulation.grid().walkable(p) && !HIDDEN_NODES.contains(p);
         }
 
         private void paintRoutes(Graphics2D g) {
