@@ -373,6 +373,13 @@ public final class MainWindow {
 
     private void loadDeliveryPin(){
         try{
+            // Ignore legacy or preloaded addresses until this app has placed its first order.
+            if(!PREFS.getBoolean("deliveryAddressConfirmedByOrder",false)){
+                savedAddress="";savedHomeIndex=-1;savedPin=null;
+                PREFS.remove("deliveryAddress");PREFS.remove("deliveryHome");PREFS.remove("deliveryPin");
+                PREFS.flush();
+                return;
+            }
             savedAddress=PREFS.get("deliveryAddress","");
             savedHomeIndex=PREFS.getInt("deliveryHome",-1);
             if(savedHomeIndex<0){
@@ -540,6 +547,8 @@ public final class MainWindow {
             Location dropoff=savedPin;
             FoodOrder order=mapSimulation.placeOrder(name,place.name,items,dropoff,urgent.isSelected(),true);
             order.setTotal(total.doubleValue());order.setPaymentMethod(payment);order.setDeliveryAddress(savedAddress);order.setCustomerPhone(phone);order.setDeliveryNote(deliveryNote.getText());
+            PREFS.putBoolean("deliveryAddressConfirmedByOrder",true);
+            persistDeliveryPin();
             cart.clear();cartRestaurant=null;refreshCartState();showOrderDetails(order);showPage("Orders");refreshOrders();
         }catch(RuntimeException ex){JOptionPane.showMessageDialog(frame,ex.getMessage(),"Could not place order",JOptionPane.ERROR_MESSAGE);}
     }
