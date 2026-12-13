@@ -691,11 +691,15 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         void layoutGraph() {
-            graphLeft = pad + 16;
-            graphTop = pad + 10;
-            graphWidth = Math.max(1, getWidth() - graphLeft * 2);
-            graphHeight = Math.max(1, getHeight() - graphTop * 2);
-            cell = Math.min(graphWidth / GridMap.COLS, graphHeight / GridMap.ROWS);
+            double availableWidth = Math.max(1, getWidth() - (pad + 16) * 2.0);
+            double availableHeight = Math.max(1, getHeight() - (pad + 10) * 2.0);
+            double horizontalScale = 1.2;
+            cell = Math.min(availableHeight / GridMap.ROWS,
+                    availableWidth / (GridMap.COLS * horizontalScale));
+            graphWidth = GridMap.COLS * cell * horizontalScale;
+            graphHeight = GridMap.ROWS * cell;
+            graphLeft = (getWidth() - graphWidth) / 2.0;
+            graphTop = (getHeight() - graphHeight) / 2.0;
         }
 
         @Override protected void paintComponent(Graphics graphics) {
