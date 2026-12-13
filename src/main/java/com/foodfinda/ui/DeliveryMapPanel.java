@@ -57,11 +57,12 @@ import com.foodfinda.models.Restaurant;
 import com.formdev.flatlaf.FlatClientProperties;
 
 public final class DeliveryMapPanel extends JPanel {
-    private static final Color YELLOW = new Color(253, 203, 65), INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107), BG = new Color(243, 243, 243);
-    private static final Color MAP_BG = Color.WHITE;
-    private static final Color EDGE = new Color(158, 179, 208, 165), SLOW_EDGE = new Color(124, 159, 204, 220);
-    private static final Color NODE = new Color(128, 146, 171), SLOW_NODE = new Color(78, 118, 168), JUNCTION = new Color(56, 80, 110);
-    private static final Color RESTAURANT = new Color(225, 91, 55), RIDER = new Color(60, 126, 210), DROPOFF = new Color(68, 170, 102), ROUTE = YELLOW;
+    private static final Color YELLOW = new Color(244, 181, 28), INK = new Color(25, 25, 25), MUTED = new Color(93, 105, 120), BG = new Color(243, 245, 248);
+    private static final Color MAP_BG = new Color(253, 254, 255);
+    private static final Color EDGE = new Color(169, 187, 211, 215), SLOW_EDGE = new Color(79, 130, 194, 235);
+    private static final Color NODE = new Color(119, 140, 166), SLOW_NODE = new Color(55, 112, 177), JUNCTION = new Color(49, 70, 100);
+    private static final Color RESTAURANT = new Color(222, 83, 57), RIDER = new Color(48, 112, 205), DROPOFF = new Color(43, 151, 91), ROUTE = YELLOW;
+    private static final Color HOME = new Color(226, 137, 24), HUB = new Color(45, 55, 72), SELECTED = new Color(205, 133, 0);
     private static final Set<Location> HIDDEN_NODES = Set.of(
             new Location(8, 0), new Location(9, 0), new Location(10, 0), new Location(11, 0),
             new Location(7, 1), new Location(8, 1), new Location(9, 1), new Location(10, 1), new Location(11, 1),
@@ -358,9 +359,9 @@ public final class DeliveryMapPanel extends JPanel {
         legend.add(legendItem("Restaurant", RESTAURANT, 2));
         legend.add(legendItem("Rider", RIDER, 0));
         legend.add(legendItem("Delivery node", DROPOFF, 2));
-        legend.add(legendItem("Homes A/B/C", new Color(239, 145, 20), 2));
-        legend.add(legendItem("Hub", new Color(39, 44, 52), 2));
-        legend.add(legendItem("Selected node", YELLOW, 3));
+        legend.add(legendItem("Homes A/B/C", HOME, 2));
+        legend.add(legendItem("Hub", HUB, 2));
+        legend.add(legendItem("Selected node", SELECTED, 3));
         legendSection.add(legend);
         live.add(legendSection);
 
@@ -723,14 +724,14 @@ public final class DeliveryMapPanel extends JPanel {
             }
             List<Location> homes = simulation.dropoffs();
             for (int i = 0; i < homes.size(); i++) {
-                marker(g, homes.get(i), new Color(239, 145, 20), DemoMapLayout.HOME_LABELS.get(i));
+                marker(g, homes.get(i), HOME, DemoMapLayout.HOME_LABELS.get(i));
             }
             for (Location d : orderPins) if (!homes.contains(d)) marker(g, d, DROPOFF, "D");
             List<Restaurant> spots = simulation.restaurants();
             for (int i = 0; i < spots.size(); i++) {
                 marker(g, spots.get(i).location(), RESTAURANT, List.of("JB", "Mc", "MI").get(i));
             }
-            marker(g, DemoMapLayout.HUB, new Color(39, 44, 52), "H");
+            marker(g, DemoMapLayout.HUB, HUB, "H");
             if (!addressPickerMode) paintRiders(g);
             if (!addressPickerMode) paintPreview(g);
             paintSelection(g);
@@ -901,10 +902,10 @@ public final class DeliveryMapPanel extends JPanel {
         private void paintSelection(Graphics2D g) {
             if (selection != null) {
                 int home = homeIndex(selection);
-                marker(g, selection, home < 0 ? DROPOFF : new Color(239, 145, 20),
+                marker(g, selection, home < 0 ? DROPOFF : HOME,
                         home < 0 ? "D" : DemoMapLayout.HOME_LABELS.get(home));
                 double[] c = center(selection);
-                g.setColor(YELLOW);
+                g.setColor(SELECTED);
                 g.setStroke(new BasicStroke(3));
                 double r = markerRadius() * 1.55;
                 g.draw(new Ellipse2D.Double(c[0] - r, c[1] - r, r * 2, r * 2));
