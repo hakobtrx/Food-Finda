@@ -1,9 +1,6 @@
 package com.foodfinda.map;
 
 import com.foodfinda.models.Location;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
 
 public final class GridMap {
     public static final int COLS = 20;
@@ -15,10 +12,7 @@ public final class GridMap {
     public static final double SLOW_ROAD_SPEED_FACTOR = 0.70;
     private static final double VERTEX_JITTER = 0.085;
     public enum Terrain { ROAD, SLOW_ROAD, BLOCKED }
-    /** A directed road segment: riders may travel from {@code from} to {@code to} but not back. */
-    public record OneWay(Location from, Location to) { }
     private final Terrain[][] cells = new Terrain[ROWS][COLS];
-    private final Set<OneWay> oneWayEdges = new LinkedHashSet<>();
 
     public GridMap() {
         for (int y = 0; y < ROWS; y++) for (int x = 0; x < COLS; x++)
@@ -28,30 +22,17 @@ public final class GridMap {
         // (7,1) is rendered as blank restricted space in DeliveryMapPanel.HIDDEN_NODES;
         // block it here too so routing can never cut through the blank area.
         block(7, 7, 1, 1);
-        // Two one-way roads per restaurant so riders have alternate shortest paths.
-        oneWay(4, 2, 5, 2);   // Jollibee: east
-        oneWay(4, 4, 4, 5);   // Jollibee: south
-        oneWay(10, 5, 11, 5); // McDonald's: east
-        oneWay(9, 6, 9, 7);   // McDonald's: south
-        oneWay(16, 10, 17, 10);// Mang Inasal: east
-        oneWay(15, 11, 15, 12);// Mang Inasal: south
     }
     private void block(int x1, int x2, int y1, int y2) {
         for (int y=y1; y<=y2; y++) for (int x=x1; x<=x2; x++) cells[y][x] = Terrain.BLOCKED;
     }
-    private void oneWay(int fromX, int fromY, int toX, int toY) {
-        oneWayEdges.add(new OneWay(new Location(fromX, fromY), new Location(toX, toY)));
-    }
     public Terrain terrain(Location p) { return inBounds(p) ? cells[p.y()][p.x()] : Terrain.BLOCKED; }
     public boolean inBounds(Location p) { return p != null && p.x() >= 0 && p.x() < COLS && p.y() >= 0 && p.y() < ROWS; }
     public boolean walkable(Location p) { return inBounds(p) && terrain(p) != Terrain.BLOCKED; }
-    public boolean isOneWay(Location from, Location to) { return oneWayEdges.contains(new OneWay(from, to)); }
-    public List<OneWay> oneWayRoads() { return List.copyOf(oneWayEdges); }
-    /** True when both cells are walkable, adjacent, and the move is not against a one-way road. */
+    /** True when both cells are walkable and orthogonally adjacent. */
     public boolean canTravel(Location from, Location to) {
         return walkable(from) && walkable(to)
-                && from.manhattanDistanceTo(to) == 1
-                && !oneWayEdges.contains(new OneWay(to, from));
+                && from.manhattanDistanceTo(to) == 1;
     }
     /** Stable map-space coordinate used both to draw vertices and measure road segments. */
     public static double[] mapCoordinate(Location p) {
