@@ -285,7 +285,6 @@ public final class DeliveryMapPanel extends JPanel {
         } else {
             for (FoodOrder o : simulation.orders()) {
                 int remain = simulation.remainingCost(o);
-                String rider = o.getRider() == null ? (simulation.waitingForDispatch(o) ? "Awaiting dispatch" : "Pending") : o.getRider().getName();
                 JPanel row = entry();
                 JPanel heading = new JPanel(new BorderLayout(6, 0));
                 heading.setOpaque(false);
@@ -493,7 +492,7 @@ public final class DeliveryMapPanel extends JPanel {
                 g2.dispose();
             }
         };
-        swatch.setPreferredSize(new Dimension(16, 14));
+        swatch.setPreferredSize(new Dimension(16, 16));
         row.add(swatch);
         JLabel label = new JLabel(text);
         label.setFont(label.getFont().deriveFont(11.5f));
