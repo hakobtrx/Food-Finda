@@ -66,6 +66,7 @@ public final class DeliveryMapPanel extends JPanel {
     private static final Color NODE = new Color(119, 140, 166), SLOW_NODE = new Color(55, 112, 177), JUNCTION = new Color(49, 70, 100);
     private static final Color RESTAURANT = new Color(222, 83, 57), RIDER = new Color(48, 112, 205), DROPOFF = new Color(43, 151, 91), ROUTE = YELLOW;
     private static final Color HOME = new Color(226, 137, 24), HUB = new Color(45, 55, 72), SELECTED = new Color(205, 133, 0);
+    private static final Color ONE_WAY = new Color(206, 38, 45);
     private static final Set<Location> HIDDEN_NODES = Set.of(
             new Location(8, 0), new Location(9, 0), new Location(10, 0), new Location(11, 0),
             new Location(7, 1), new Location(8, 1), new Location(9, 1), new Location(10, 1), new Location(11, 1),
@@ -376,6 +377,7 @@ public final class DeliveryMapPanel extends JPanel {
         legend.add(legendItem("Road node", NODE, 0));
         legend.add(legendItem("Junction", JUNCTION, 0));
         legend.add(legendItem("Slow road", SLOW_EDGE, 1));
+        legend.add(legendItem("One-way road", ONE_WAY, 4));
         legend.add(legendItem("Route", ROUTE, 1));
         legend.add(legendItem("Restaurant", RESTAURANT, 2));
         legend.add(legendItem("Rider", RIDER, 0));
@@ -508,6 +510,16 @@ public final class DeliveryMapPanel extends JPanel {
                     case 3 -> {
                         g2.setStroke(new BasicStroke(2f));
                         g2.drawOval(2, 2, 12, 12);
+                    }
+                    case 4 -> {
+                        g2.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                        g2.drawLine(1, 7, 13, 7);
+                        Path2D arrow = new Path2D.Double();
+                        arrow.moveTo(16, 7);
+                        arrow.lineTo(10, 4);
+                        arrow.lineTo(10, 10);
+                        arrow.closePath();
+                        g2.fill(arrow);
                     }
                     default -> g2.fillOval(3, 3, 8, 8);
                 }
@@ -768,24 +780,69 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private void paintEdges(Graphics2D g) {
-            g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            for (int y = 0; y < GridMap.ROWS; y++) {
-                for (int x = 0; x < GridMap.COLS; x++) {
-                    Location p = new Location(x, y);
-                    if (!isVisibleRoad(p)) continue;
-                    if (x + 1 < GridMap.COLS) edge(g, p, new Location(x + 1, y));
-                    if (y + 1 < GridMap.ROWS) edge(g, p, new Location(x, y + 1));
+            for (int pass = 0; pass < 2; pass++) {
+                boolean oneWayPass = pass == 1;
+                g.setStroke(new BasicStroke(oneWayPass ? 3.4f : 1.6f,
+                        BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                for (int y = 0; y < GridMap.ROWS; y++) {
+                    for (int x = 0; x < GridMap.COLS; x++) {
+                        Location p = new Location(x, y);
+                        if (!isVisibleRoad(p)) continue;
+                        if (x + 1 < GridMap.COLS) edge(g, p, new Location(x + 1, y), oneWayPass);
+                        if (y + 1 < GridMap.ROWS) edge(g, p, new Location(x, y + 1), oneWayPass);
+                    }
                 }
             }
         }
 
-        private void edge(Graphics2D g, Location a, Location b) {
+        private void edge(Graphics2D g, Location a, Location b, boolean oneWayPass) {
             if (!isVisibleRoad(b)) return;
-            boolean slow = simulation.grid().terrain(a) == GridMap.Terrain.SLOW_ROAD
-                    || simulation.grid().terrain(b) == GridMap.Terrain.SLOW_ROAD;
-            g.setColor(slow ? SLOW_EDGE : EDGE);
+            boolean forward = simulation.grid().isOneWay(a, b);
+            boolean backward = simulation.grid().isOneWay(b, a);
+            boolean oneWay = forward || backward;
+            if (oneWay != oneWayPass) return;
             double[] p = center(a), q = center(b);
-            g.draw(new Line2D.Double(p[0], p[1], q[0], q[1]));
+            if (oneWay) {
+                // White casing keeps the red one-way segment readable over the blue road network.
+                g.setColor(new Color(255, 255, 255, 235));
+                g.setStroke(new BasicStroke(6.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(new Line2D.Double(p[0], p[1], q[0], q[1]));
+                g.setColor(ONE_WAY);
+                g.setStroke(new BasicStroke(3.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(new Line2D.Double(p[0], p[1], q[0], q[1]));
+                if (forward) paintOneWayArrow(g, a, b);
+                else paintOneWayArrow(g, b, a);
+            } else {
+                boolean slow = simulation.grid().terrain(a) == GridMap.Terrain.SLOW_ROAD
+                        || simulation.grid().terrain(b) == GridMap.Terrain.SLOW_ROAD;
+                g.setColor(slow ? SLOW_EDGE : EDGE);
+                g.draw(new Line2D.Double(p[0], p[1], q[0], q[1]));
+            }
+        }
+
+        private void paintOneWayArrow(Graphics2D g, Location from, Location to) {
+            double[] p = center(from), q = center(to);
+            double dx = q[0] - p[0], dy = q[1] - p[1];
+            double length = Math.hypot(dx, dy);
+            if (length < 0.001) return;
+            dx /= length;
+            dy /= length;
+            double midX = p[0] + (q[0] - p[0]) * 0.58;
+            double midY = p[1] + (q[1] - p[1]) * 0.58;
+            double head = Math.max(7.0, Math.min(11.0, cell * .7));
+            double wing = head * .62;
+            double tipX = midX + dx * head * .5, tipY = midY + dy * head * .5;
+            double baseX = midX - dx * head * .5, baseY = midY - dy * head * .5;
+            Path2D arrow = new Path2D.Double();
+            arrow.moveTo(tipX, tipY);
+            arrow.lineTo(baseX - dy * wing, baseY + dx * wing);
+            arrow.lineTo(baseX + dy * wing, baseY - dx * wing);
+            arrow.closePath();
+            g.setColor(new Color(255, 255, 255, 240));
+            g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(arrow);
+            g.setColor(ONE_WAY);
+            g.fill(arrow);
         }
 
         private void paintNodes(Graphics2D g) {

@@ -15,7 +15,7 @@ public final class DijkstraRouter {
         while (!q.isEmpty()) {
             Node n=q.remove(); if (n.distanceMeters != dist.getOrDefault(n.location,Integer.MAX_VALUE)) continue;
             if (n.location.equals(goal)) break;
-            for (int[] d:DIRS) { Location v=new Location(n.location.x()+d[0],n.location.y()+d[1]); if(!grid.walkable(v))continue;
+            for (int[] d:DIRS) { Location v=new Location(n.location.x()+d[0],n.location.y()+d[1]); if(!grid.canTravel(n.location,v))continue;
                 int nd=n.distanceMeters+grid.edgeDistanceMeters(n.location,v); if(nd<dist.getOrDefault(v,Integer.MAX_VALUE)){dist.put(v,nd);prev.put(v,n.location);q.add(new Node(v,nd));}
             }
         }
