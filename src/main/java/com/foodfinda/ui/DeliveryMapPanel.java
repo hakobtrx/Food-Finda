@@ -83,7 +83,7 @@ public final class DeliveryMapPanel extends JPanel {
     private final Consumer<Location> addressSelectionHandler;
     private final MapView map;
     private final JPanel live = new SidebarContentPanel();
-    private final JLabel message = new JLabel("Select a node to preview the route, or drag a marker to move it.");
+    private final JLabel message = new JLabel("Select a node or drag a marker. Press Fn+F2 to randomize locations.");
     private final JComboBox<String> restaurant;
     private final List<Runnable> listeners = new ArrayList<>();
     private final javax.swing.Timer tickTimer, repaintTimer;
@@ -109,6 +109,19 @@ public final class DeliveryMapPanel extends JPanel {
                 map.repaint();
             }
         });
+        if (!addressPickerMode) {
+            map.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                    .put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "randomizeMapAnchors");
+            map.getActionMap().put("randomizeMapAnchors", new AbstractAction() {
+                @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+                    int moved = simulation.randomizeAnchors();
+                    message.setText(moved == 0 ? "Could not find enough open nodes to randomize markers."
+                            : "Randomized " + moved + " homes, idle riders, and available restaurants.");
+                    clearError();
+                    map.repaint();
+                }
+            });
+        }
         setLayout(new BorderLayout(0, 0));
         setBackground(addressPickerMode ? MAP_BG : BG);
         restaurant = new JComboBox<>(sim.restaurantNames().toArray(String[]::new));
@@ -222,7 +235,7 @@ public final class DeliveryMapPanel extends JPanel {
         clearPreview.addActionListener(e -> {
             selection = null;
             clearError();
-            message.setText("Select a node to preview the route, or drag a marker to move it.");
+                    message.setText("Select a node or drag a marker. Press Fn+F2 to randomize locations.");
             map.repaint();
         });
 

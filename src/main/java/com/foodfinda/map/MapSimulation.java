@@ -37,6 +37,65 @@ public final class MapSimulation {
         else {RiderAgent rider=riders.get(index);rider.rider().setLocation(destination);rider.previousLocation=destination;rider.station=destination;}
         notifyListeners();return null;
     }
+    /** Randomly relocates homes, idle riders, and restaurants without active orders. */
+    public int randomizeAnchors(){
+        List<String> movableTypes=new ArrayList<>();
+        List<Integer> movableIndexes=new ArrayList<>();
+        List<Location> fixed=new ArrayList<>(activeDropoffs());
+        fixed.add(DemoMapLayout.HUB);
+        fixed.addAll(DemoMapLayout.HUB_STAGING);
+        for(int i=0;i<restaurants.size();i++){
+            final String name=restaurants.get(i).name();
+            boolean active=orders.stream().anyMatch(o->o.getRestaurant().name().equals(name)
+                    &&o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED);
+            if(active)fixed.add(restaurants.get(i).location());
+            else{movableTypes.add("restaurant");movableIndexes.add(i);}
+        }
+        for(int i=0;i<riders.size();i++){
+            RiderAgent rider=riders.get(i);
+            if(rider.phase()==RiderAgent.Phase.IDLE){movableTypes.add("rider");movableIndexes.add(i);}
+            else{fixed.add(rider.location());fixed.add(rider.station());}
+        }
+        for(int i=0;i<dropoffs.size();i++){movableTypes.add("home");movableIndexes.add(i);}
+
+        List<Location> candidates=new ArrayList<>();
+        for(int y=0;y<GridMap.ROWS;y++)for(int x=0;x<GridMap.COLS;x++){
+            Location p=new Location(x,y);
+            if(grid.walkable(p)&&!fixed.contains(p))candidates.add(p);
+        }
+        if(candidates.size()<movableTypes.size())return 0;
+        List<Location> occupied=new ArrayList<>(fixed);
+        List<Location> restaurantLocations=restaurants.stream().filter(r->fixed.contains(r.location()))
+                .map(Restaurant::location).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        List<Location> destinations=new ArrayList<>();
+        for(int i=0;i<movableTypes.size();i++){
+            String type=movableTypes.get(i);
+            List<Location> shuffled=new ArrayList<>(candidates);Collections.shuffle(shuffled);
+            Location destination=shuffled.stream().filter(p->!occupied.contains(p))
+                    .filter(p->activeDropoffs().stream().noneMatch(d->new PlacementValidator().isAdjacent(p,d)))
+                    .filter(p->!type.equals("restaurant")||grid.terrain(p)==GridMap.Terrain.ROAD
+                            &&restaurantLocations.stream().noneMatch(r->new PlacementValidator().isAdjacent(p,r)))
+                    .filter(p->!type.equals("home")||restaurantLocations.stream()
+                            .noneMatch(r->new PlacementValidator().isAdjacent(p,r)))
+                    .findFirst().orElse(null);
+            if(destination==null)return 0;
+            occupied.add(destination);destinations.add(destination);
+            if(type.equals("restaurant"))restaurantLocations.add(destination);
+        }
+        for(int i=0;i<movableTypes.size();i++){
+            String type=movableTypes.get(i);int index=movableIndexes.get(i);Location destination=destinations.get(i);
+            if(type.equals("home"))dropoffs.set(index,destination);
+            else if(type.equals("restaurant")){
+                Restaurant old=restaurants.get(index);
+                restaurants.set(index,new Restaurant(old.id(),old.name(),old.category(),old.address(),old.available(),old.rating(),destination));
+            }else{
+                RiderAgent rider=riders.get(index);
+                rider.rider().setLocation(destination);rider.previousLocation=destination;rider.station=destination;
+            }
+        }
+        notifyListeners();
+        return movableTypes.size();
+    }
     public List<Location> activeDropoffs(){return orders.stream().filter(o->o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED).map(FoodOrder::getDeliveryLocation).toList();}
     public int tickCount(){return tickCount;} public int dispatchWindowSeconds(){return dispatchWindowSeconds;}
     public void setDispatchWindowSeconds(int seconds){if(seconds<0)throw new IllegalArgumentException("Dispatch window cannot be negative.");dispatchWindowSeconds=seconds;dispatch();notifyListeners();}
