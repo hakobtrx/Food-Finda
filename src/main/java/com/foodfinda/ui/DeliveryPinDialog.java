@@ -162,14 +162,7 @@ public final class DeliveryPinDialog extends JDialog {
 
     private String addressSummary(Location pin) {
         int home = simulation.dropoffs().indexOf(pin);
-        int restaurantIndex = DemoMapLayout.RESTAURANT_NAMES.indexOf(restaurant);
-        if (home < 0 || restaurantIndex < 0 || restaurantIndex >= simulation.restaurants().size()) {
-            return home < 0 ? "a fixed home" : DemoMapLayout.HOME_ADDRESS_LABELS.get(home);
-        }
-        int routeCost = new DijkstraRouter().route(simulation.grid(),
-                simulation.restaurants().get(restaurantIndex).location(), pin).totalCost();
-        return DemoMapLayout.HOME_ADDRESS_LABELS.get(home) + " " + String.format(Locale.ROOT,
-                "\u00B7 %.1f km \u00B7 %d min", routeCost * 0.25, routeCost * 2);
+        return home < 0 ? "a fixed home" : DemoMapLayout.HOME_ADDRESS_LABELS.get(home);
     }
 
     private void confirm() {

@@ -728,7 +728,7 @@ public final class DeliveryMapPanel extends JPanel {
             g.fillRect(0, 0, getWidth(), getHeight());
             paintEdges(g);
             paintNodes(g);
-            paintRoutes(g);
+            if (!addressPickerMode) paintRoutes(g);
             Set<Location> orderPins = new LinkedHashSet<>();
             for (FoodOrder order : simulation.orders()) {
                 if (order.getStatus() != OrderStatus.DELIVERED && order.getStatus() != OrderStatus.CANCELLED) {
@@ -745,8 +745,8 @@ public final class DeliveryMapPanel extends JPanel {
                 marker(g, spots.get(i).location(), RESTAURANT, List.of("JB", "Mc", "MI").get(i));
             }
             marker(g, DemoMapLayout.HUB, new Color(39, 44, 52), "H");
-            paintRiders(g);
-            paintPreview(g);
+            if (!addressPickerMode) paintRiders(g);
+            if (!addressPickerMode) paintPreview(g);
             paintSelection(g);
             paintAnchorLabels(g);
             g.dispose();
