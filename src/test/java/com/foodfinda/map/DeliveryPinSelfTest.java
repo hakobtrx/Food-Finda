@@ -33,6 +33,10 @@ public final class DeliveryPinSelfTest {
         String blocked = sim.validateDropoff(unreachableOrBlocked, "Jollibee", true);
         check("blocked node is still rejected", blocked != null && blocked.contains("blocked"));
 
+        Location riderNode = DemoMapLayout.RIDERS.get(0);
+        check("drop-off at a rider node is allowed", sim.validateDropoff(riderNode, "Jollibee", true) == null);
+        check("drop-off next to a rider is allowed", sim.validateDropoff(new Location(3, 10), "Jollibee", true) == null);
+
         if (failures > 0) throw new AssertionError(failures + " delivery pin check(s) failed");
     }
 }
