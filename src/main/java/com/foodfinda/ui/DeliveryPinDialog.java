@@ -1,14 +1,12 @@
 package com.foodfinda.ui;
 
 import com.foodfinda.map.DemoMapLayout;
-import com.foodfinda.map.DijkstraRouter;
 import com.foodfinda.map.MapSimulation;
 import com.foodfinda.models.Location;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.util.Locale;
 
 /** Modal fixed-home address picker shared by checkout and Settings. */
 public final class DeliveryPinDialog extends JDialog {
@@ -16,7 +14,6 @@ public final class DeliveryPinDialog extends JDialog {
 
     private static final Color INK = new Color(25, 25, 25), MUTED = new Color(107, 107, 107);
     private final MapSimulation simulation;
-    private final String restaurant;
     private final JTextField addressField;
     private final DeliveryMapPanel picker;
     private final JLabel message;
@@ -26,7 +23,6 @@ public final class DeliveryPinDialog extends JDialog {
     public DeliveryPinDialog(JFrame owner, MapSimulation simulation, String restaurant, String address, Location initialPin) {
         super(owner, "Set delivery address", true);
         this.simulation = simulation;
-        this.restaurant = restaurant;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         addressField = new JTextField();
         addressField.setEditable(false);
