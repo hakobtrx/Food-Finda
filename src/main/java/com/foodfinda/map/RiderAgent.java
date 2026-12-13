@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class RiderAgent {
-    public enum Phase { IDLE, TO_RESTAURANT, WAITING_PICKUP, TO_CUSTOMER, RETURNING }
+    public enum Phase { IDLE, ASSIGNED, TO_RESTAURANT, WAITING_PICKUP, TO_CUSTOMER, RETURNING }
 
     /** Maximum number of orders a single rider can carry at once. */
     static final int CAPACITY = 2;

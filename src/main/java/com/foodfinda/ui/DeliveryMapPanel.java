@@ -38,10 +38,10 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 
@@ -85,9 +85,7 @@ public final class DeliveryMapPanel extends JPanel {
     private final javax.swing.Timer tickTimer, repaintTimer;
     private Location selection;
     private boolean running;
-    private int tickDelay = 700;
-    private JButton startButton;
-    private JLabel tickLabel;
+    private int tickDelay = 1000;
 
     public DeliveryMapPanel(MapSimulation sim) {
         this(sim, null, null);
@@ -146,7 +144,6 @@ public final class DeliveryMapPanel extends JPanel {
     public void start() {
         if (!running) {
             running = true;
-            startButton.setText("Pause");
             tickTimer.start();
             notifyState();
         }
@@ -159,30 +156,35 @@ public final class DeliveryMapPanel extends JPanel {
         card.setBorder(new EmptyBorder(12, 14, 12, 14));
         card.setLayout(new BorderLayout(0, 8));
 
-        JButton start = primaryButton("Start");
-        startButton = start;
-        JButton step = secondaryButton("Step");
-        JButton reset = secondaryButton("Reset");
-        JComboBox<String> speed = new JComboBox<>(new String[]{"0.5x", "1x", "2x"});
-        speed.setSelectedIndex(1);
-        styleControl(speed, "Simulation speed", "Change simulation tick speed.");
-
-        JPanel first = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        first.setOpaque(false);
-        first.add(start);
-        first.add(step);
-        first.add(reset);
-        first.add(label("Speed"));
-        first.add(speed);
-        tickLabel = label("Tick 0");
-        tickLabel.getAccessibleContext().setAccessibleName("Simulation tick count");
-        first.add(tickLabel);
-
-        JPanel second = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel second = new JPanel(new BorderLayout(10, 0));
         second.setOpaque(false);
-        second.add(label("Restaurant"));
+        JLabel restaurantLabel = label("Restaurant");
+        restaurantLabel.setPreferredSize(new Dimension(80, 36));
+        second.add(restaurantLabel, BorderLayout.WEST);
         styleControl(restaurant, "Restaurant", "Choose the restaurant for route preview.");
-        second.add(restaurant);
+        JButton clearPreview = new JButton("Clear preview");
+        clearPreview.setFont(new Font("Poppins", Font.BOLD, 12));
+        clearPreview.setPreferredSize(new Dimension(118, 36));
+        clearPreview.setFocusPainted(false);
+        clearPreview.setBorderPainted(false);
+        clearPreview.setContentAreaFilled(false);
+        clearPreview.setForeground(new Color(112, 119, 128));
+        clearPreview.getAccessibleContext().setAccessibleName("Clear route preview");
+        clearPreview.setToolTipText("Remove the selected route preview.");
+        clearPreview.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        clearPreview.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) {
+                clearPreview.setForeground(new Color(68, 78, 91));
+            }
+            @Override public void mouseExited(MouseEvent e) {
+                clearPreview.setForeground(new Color(112, 119, 128));
+            }
+        });
+        JPanel selectorActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        selectorActions.setOpaque(false);
+        selectorActions.add(restaurant);
+        selectorActions.add(clearPreview);
+        second.add(selectorActions, BorderLayout.CENTER);
 
         message.setFont(message.getFont().deriveFont(12f));
         message.setForeground(MUTED);
@@ -190,39 +192,20 @@ public final class DeliveryMapPanel extends JPanel {
         JPanel body = new JPanel();
         body.setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        first.setAlignmentX(Component.LEFT_ALIGNMENT);
         second.setAlignmentX(Component.LEFT_ALIGNMENT);
         message.setAlignmentX(Component.LEFT_ALIGNMENT);
-        body.add(first);
-        body.add(Box.createVerticalStrut(7));
         body.add(second);
         body.add(Box.createVerticalStrut(5));
         body.add(message);
         card.add(body, BorderLayout.CENTER);
 
-        start.addActionListener(e -> {
-            running = !running;
-            if (running) tickTimer.start(); else tickTimer.stop();
-            start.setText(running ? "Pause" : "Start");
-            notifyState();
-        });
-        step.addActionListener(e -> { simulation.step(); notifyState(); });
-        reset.addActionListener(e -> {
-            if (JOptionPane.showConfirmDialog(this, "Reset the simulation and clear the current orders?", "Reset simulation", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
-            tickTimer.stop();
-            running = false;
-            start.setText("Start");
+        clearPreview.addActionListener(e -> {
             selection = null;
-            simulation.reset();
-            message.setText("Select a node to preview the route, or drag a marker to move it.");
             clearError();
+            message.setText("Select a node to preview the route, or drag a marker to move it.");
             map.repaint();
-            notifyState();
         });
-        speed.addActionListener(e -> {
-            tickDelay = speed.getSelectedIndex() == 0 ? 1400 : speed.getSelectedIndex() == 1 ? 700 : 350;
-            tickTimer.setDelay(tickDelay);
-        });
+
         restaurant.addActionListener(e -> {
             if (selection != null) {
                 String err = simulation.validateDropoff(selection, (String) restaurant.getSelectedItem());
@@ -246,33 +229,12 @@ public final class DeliveryMapPanel extends JPanel {
         return l;
     }
 
-    private static JButton primaryButton(String text) {
-        JButton b = new JButton(text);
-        styleControl(b, text, text);
-        b.putClientProperty(FlatClientProperties.BUTTON_TYPE, "roundRect");
-        b.setBackground(new Color(253, 203, 65));
-        b.setForeground(new Color(25, 25, 25));
-        return b;
-    }
-
-    private static JButton secondaryButton(String text) {
-        JButton b = new JButton(text);
-        styleControl(b, text, text);
-        b.putClientProperty(FlatClientProperties.BUTTON_TYPE, "roundRect");
-        b.setBackground(new Color(237, 237, 237));
-        b.setForeground(new Color(25, 25, 25));
-        return b;
-    }
-
     private static void styleControl(JComponent c, String name, String tip) {
         c.getAccessibleContext().setAccessibleName(name);
         c.setToolTipText(tip);
         int width;
         if (c instanceof JComboBox) width = 120;
-        else if (c instanceof JButton b) {
-            b.setFont(new Font("Poppins", Font.BOLD, 13));
-            width = Math.max(78, b.getFontMetrics(b.getFont()).stringWidth(b.getText()) + 34);
-        } else width = 120;
+        else width = 120;
         c.setPreferredSize(new Dimension(width, 36));
     }
 
@@ -307,8 +269,8 @@ public final class DeliveryMapPanel extends JPanel {
             heading.add(statusBadge(phaseName(r.phase()), phaseColor(r.phase())), BorderLayout.EAST);
             row.add(statusDot(phaseColor(r.phase())), BorderLayout.WEST);
             row.add(heading, BorderLayout.CENTER);
-            String orderCount = r.load().size() > 1 ? " · " + r.load().size() + " orders" : "";
-            JLabel details = text("At " + r.location() + orderCount, 11, false, MUTED);
+            String orderCount = r.load().size() + "/2 orders";
+            JLabel details = text("At " + r.location() + " | " + orderCount, 11, false, MUTED);
             details.setBorder(new EmptyBorder(4, 20, 0, 0));
             row.add(details, BorderLayout.SOUTH);
             riders.add(row);
@@ -323,23 +285,39 @@ public final class DeliveryMapPanel extends JPanel {
         } else {
             for (FoodOrder o : simulation.orders()) {
                 int remain = simulation.remainingCost(o);
-                String rider = o.getRider() == null ? "Pending" : o.getRider().getName();
+                String rider = o.getRider() == null ? (simulation.waitingForDispatch(o) ? "Awaiting dispatch" : "Pending") : o.getRider().getName();
                 JPanel row = entry();
                 JPanel heading = new JPanel(new BorderLayout(6, 0));
                 heading.setOpaque(false);
-                heading.add(text("Order #" + o.getId(), 12, true, INK), BorderLayout.WEST);
-                heading.add(statusBadge(orderStatusName(o.getStatus()), orderStatusColor(o.getStatus())), BorderLayout.EAST);
+                JPanel orderHeading = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+                orderHeading.setOpaque(false);
+                orderHeading.add(text("Order #" + o.getId(), 12, true, INK));
+                heading.add(orderHeading, BorderLayout.WEST);
+                String state=o.getStatus()==OrderStatus.PLACED&&simulation.waitingForDispatch(o)
+                        ?dispatchCountdown(simulation.dispatchSecondsRemaining(o))
+                        :orderStatusName(o.getStatus());
+                JLabel stateBadge=statusBadge(state, orderStatusColor(o.getStatus()));
+                stateBadge.setPreferredSize(new Dimension(112,stateBadge.getPreferredSize().height));
+                stateBadge.setMinimumSize(stateBadge.getPreferredSize());
+                stateBadge.setMaximumSize(stateBadge.getPreferredSize());
+                stateBadge.setHorizontalAlignment(SwingConstants.CENTER);
+                heading.add(stateBadge, BorderLayout.EAST);
                 row.add(heading, BorderLayout.NORTH);
-                JLabel details = text(rider + " · " + remain + " nodes left", 11, false, MUTED);
+                JLabel details = text(o.isUrgent() ? "Priority order" : "Regular order", 11, false, MUTED);
+                details.setAlignmentX(Component.LEFT_ALIGNMENT);
                 details.setBorder(new EmptyBorder(4, 0, 0, 0));
                 JPanel content = new JPanel(new BorderLayout());
                 content.setOpaque(false);
-                content.add(html("<b>" + esc(o.getRestaurant().name()) + "</b>", 210), BorderLayout.NORTH);
+                JPanel restaurantLine=new JPanel(new FlowLayout(FlowLayout.LEFT,0,0));restaurantLine.setOpaque(false);
+                restaurantLine.add(html("<b>" + esc(o.getRestaurant().name()) + "</b>", 125));
+                content.add(restaurantLine, BorderLayout.NORTH);
                 JPanel secondary = new JPanel();
                 secondary.setOpaque(false);
                 secondary.setLayout(new BoxLayout(secondary, BoxLayout.Y_AXIS));
                 secondary.add(details);
-                secondary.add(html("Drop-off " + esc(o.getDeliveryLocation().toString()) + " · " + metricText(remain), 210));
+                JLabel dropoff=html("Drop-off " + esc(o.getDeliveryLocation().toString()) + " · " + metricText(remain), 210);
+                dropoff.setBorder(new EmptyBorder(1,0,3,0));
+                secondary.add(dropoff);
                 content.add(secondary, BorderLayout.CENTER);
                 row.add(content, BorderLayout.CENTER);
                 orders.add(row);
@@ -389,7 +367,6 @@ public final class DeliveryMapPanel extends JPanel {
 
         live.revalidate();
         live.repaint();
-        if (tickLabel != null) tickLabel.setText("Tick " + simulation.tickCount());
         map.repaint();
         notifyState();
     }
@@ -397,6 +374,10 @@ public final class DeliveryMapPanel extends JPanel {
 
     private static String metricText(int routeCost) {
         return String.format(Locale.ROOT, "%.1f km / %d min", routeCost * 0.25, routeCost * 2);
+    }
+
+    private static String dispatchCountdown(int seconds) {
+        return seconds > 0 ? "Dispatch in " + String.format(Locale.ROOT, "%02d", seconds) + "s" : "Dispatching";
     }
 
     private JPanel section(String title) {
@@ -526,6 +507,7 @@ public final class DeliveryMapPanel extends JPanel {
     private static Color phaseColor(RiderAgent.Phase p) {
         return switch (p) {
             case IDLE -> MUTED;
+            case ASSIGNED -> new Color(102, 115, 133);
             case TO_RESTAURANT -> new Color(196, 142, 18);
             case WAITING_PICKUP -> new Color(224, 161, 30);
             case TO_CUSTOMER -> RIDER;
@@ -535,10 +517,11 @@ public final class DeliveryMapPanel extends JPanel {
 
     private static String phaseName(RiderAgent.Phase p) {
         return switch (p) {
-            case IDLE -> "Idle";
-            case TO_RESTAURANT -> "To restaurant";
+            case IDLE -> "Available";
+            case ASSIGNED -> "Assigned";
+            case TO_RESTAURANT -> "Picking up";
             case WAITING_PICKUP -> "Waiting pickup";
-            case TO_CUSTOMER -> "To customer";
+            case TO_CUSTOMER -> "Delivering";
             case RETURNING -> "Returning";
         };
     }
@@ -805,6 +788,7 @@ public final class DeliveryMapPanel extends JPanel {
         private void paintRoutes(Graphics2D g) {
             reserveMarkers();
             for (RiderAgent a : simulation.riders()) {
+                if (a.phase() == RiderAgent.Phase.RETURNING) continue;
                 List<Location> cells = simulation.remainingRoute(a);
                 boolean completingDelivery = cells.isEmpty() && isAnimatingDeliveryArrival(a);
                 if (cells.isEmpty() && !completingDelivery) continue;

@@ -253,6 +253,8 @@ public final class MainWindow {
     private JPanel buildOrders(){JPanel p=page("Orders",false);ordersPanel=vertical();p.add(scroll(ordersPanel),BorderLayout.CENTER);refreshOrders();return p;}
     private void refreshOrders(){
         if(ordersPanel==null)return;
+        JViewport viewport=(JViewport)SwingUtilities.getAncestorOfClass(JViewport.class,ordersPanel);
+        Point previousView=viewport==null?null:viewport.getViewPosition();
         ordersDirty=false;ordersPanel.removeAll();
         List<FoodOrder> orders=new ArrayList<>(mapSimulation.orders());
         orders.sort(Comparator.comparingInt(FoodOrder::getId).reversed());
@@ -272,15 +274,20 @@ public final class MainWindow {
 
             JPanel title=new JPanel();title.setOpaque(false);title.setLayout(new BoxLayout(title,BoxLayout.Y_AXIS));
             title.add(label("Order #"+order.getId(),20,true,INK));
+            title.add(Box.createVerticalStrut(3));title.add(label(order.isUrgent()?"URGENT PRIORITY":"Regular priority",12,true,order.isUrgent()?new Color(190,65,48):MUTED));
             title.add(Box.createVerticalStrut(5));
             title.add(label(order.getRestaurant().name(),14,false,MUTED));
             DateTimeFormatter placedFormat=DateTimeFormatter.ofPattern("MMM d, yyyy '|' h:mm a");
             title.add(Box.createVerticalStrut(6));JLabel placed=label("Placed  |  "+order.getPlacedAt().format(placedFormat),12,false,MUTED);placed.setIcon(resourceIcon("placed.png",15,15));placed.setIconTextGap(7);title.add(placed);
 
             RoundedPanel status=new RoundedPanel(statusFill(order.getStatus()),20,statusBorder(order.getStatus()),1);
-            status.setBorder(new EmptyBorder(8,12,8,12));
+            status.setBorder(new EmptyBorder(8,16,8,8));
+            Dimension statusSize=new Dimension(170,44);status.setPreferredSize(statusSize);status.setMinimumSize(statusSize);status.setMaximumSize(statusSize);
             JPanel badgeContents=new JPanel(new FlowLayout(FlowLayout.LEFT,7,0));badgeContents.setOpaque(false);
-            badgeContents.add(new StatusDot(statusInk(order.getStatus())));badgeContents.add(label(statusName(order.getStatus()),12,true,statusInk(order.getStatus())));status.add(badgeContents);
+            String orderState=order.getStatus()==OrderStatus.PLACED&&mapSimulation.waitingForDispatch(order)
+                    ?(mapSimulation.dispatchSecondsRemaining(order)>0?"Dispatch in "+String.format(Locale.ROOT,"%02d",mapSimulation.dispatchSecondsRemaining(order))+"s":"Dispatching"):statusName(order.getStatus());
+            JLabel statusText=label(orderState,12,true,statusInk(order.getStatus()));statusText.setPreferredSize(new Dimension(112,20));statusText.setMinimumSize(statusText.getPreferredSize());statusText.setMaximumSize(statusText.getPreferredSize());
+            badgeContents.add(new StatusDot(statusInk(order.getStatus())));badgeContents.add(statusText);status.add(badgeContents);
 
             JPanel topMetrics=new JPanel(new GridLayout(1,3,0,0));topMetrics.setOpaque(false);
             JPanel paymentMetric=orderMetric("Payment method",order.getPaymentMethod(),"payment-method.png");
@@ -315,6 +322,8 @@ public final class MainWindow {
             ordersPanel.add(c);ordersPanel.add(Box.createVerticalStrut(13));
         }
         ordersPanel.revalidate();ordersPanel.repaint();
+        if(viewport!=null&&previousView!=null)SwingUtilities.invokeLater(()->viewport.setViewPosition(new Point(previousView.x,
+                Math.min(previousView.y,Math.max(0,ordersPanel.getHeight()-viewport.getExtentSize().height)))));
     }
     private JPanel orderMetric(String caption,String value,String iconFile){JPanel panel=new JPanel();panel.setOpaque(false);panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));JLabel title=label(caption,12,false,MUTED);title.setIcon(resourceIcon(iconFile,15,15));title.setIconTextGap(8);panel.add(title);panel.add(Box.createVerticalStrut(5));panel.add(label(value,15,true,INK));return panel;}
     private JPanel cancelledNotice(){
@@ -609,7 +618,7 @@ public final class MainWindow {
             Location dropoff=savedPin;
             FoodOrder order=mapSimulation.placeOrder(name,place.name,items,dropoff,urgent.isSelected(),true);
             order.setTotal(total.doubleValue());order.setPaymentMethod(payment);order.setDeliveryAddress(savedAddress);order.setCustomerPhone(phone);order.setDeliveryNote(deliveryNote.getText());
-            cart.clear();cartRestaurant=null;refreshCartState();showOrderDetails(order);showPage("Orders");refreshOrders();
+            cart.clear();cartRestaurant=null;refreshCartState();showOrderDetails(order);deliveryMapPanel.start();showPage("Orders");refreshOrders();
         }catch(RuntimeException ex){JOptionPane.showMessageDialog(frame,ex.getMessage(),"Could not place order",JOptionPane.ERROR_MESSAGE);}
     }
 

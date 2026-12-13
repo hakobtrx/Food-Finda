@@ -6,13 +6,17 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 public final class MapSimulation {
+    public static final int DEFAULT_DISPATCH_WINDOW_SECONDS=10;
     private final GridMap grid=new GridMap(); private final DijkstraRouter router=new DijkstraRouter(); private final PlacementValidator validator=new PlacementValidator();
     private final List<Restaurant> restaurants=new ArrayList<>(); private final List<RiderAgent> riders=new ArrayList<>(); private final List<FoodOrder> orders=new ArrayList<>();
     private final Map<Integer,FoodOrder> byId=new HashMap<>(); private final PriorityQueue<FoodOrder> pending=new PriorityQueue<>(OrderPriority.comparator());
+    private final Map<FoodOrder,Integer> pendingSince=new HashMap<>(),deadlines=new HashMap<>();
     private final ArrayDeque<String> events=new ArrayDeque<>(); private final List<Runnable> listeners=new ArrayList<>();
     private final List<Location> dropoffs=new ArrayList<>(DemoMapLayout.DROPOFFS);
-    private int tickCount,nextId=1001;
+    private int tickCount,nextId=1001,dispatchWindowSeconds=DEFAULT_DISPATCH_WINDOW_SECONDS;
     private record Stop(Location at,FoodOrder order,boolean pickup){ }
+    private record Plan(List<Stop> stops,int cost,Map<FoodOrder,Integer> completionNodes,double score){ }
+    private record Assignment(RiderAgent rider,Plan plan,int addedCost,double score){ }
     public MapSimulation(){validator.validateDemoLayout(grid,router);for(int i=0;i<3;i++)restaurants.add(new Restaurant(DemoMapLayout.RESTAURANT_NAMES.get(i),DemoMapLayout.RESTAURANTS.get(i)));for(int i=0;i<4;i++){RiderAgent r=new RiderAgent(new Rider(DemoMapLayout.RIDER_NAMES.get(i),DemoMapLayout.RIDERS.get(i)));r.station=DemoMapLayout.HUB_STAGING.get(i);riders.add(r);}}
     public GridMap grid(){return grid;} public List<RiderAgent> riders(){return List.copyOf(riders);} public List<FoodOrder> orders(){return List.copyOf(orders);} public List<String> restaurantNames(){return restaurants.stream().map(Restaurant::name).toList();} public List<Restaurant> restaurants(){return List.copyOf(restaurants);} public List<Location> dropoffs(){return List.copyOf(dropoffs);}
     public String moveAnchor(String type,int index,Location destination){
@@ -33,54 +37,100 @@ public final class MapSimulation {
         notifyListeners();return null;
     }
     public List<Location> activeDropoffs(){return orders.stream().filter(o->o.getStatus()!=OrderStatus.DELIVERED&&o.getStatus()!=OrderStatus.CANCELLED).map(FoodOrder::getDeliveryLocation).toList();}
-    public int tickCount(){return tickCount;} public List<String> recentEvents(){return List.copyOf(events);} public void addChangeListener(Runnable l){listeners.add(l);}
+    public int tickCount(){return tickCount;} public int dispatchWindowSeconds(){return dispatchWindowSeconds;}
+    public void setDispatchWindowSeconds(int seconds){if(seconds<0)throw new IllegalArgumentException("Dispatch window cannot be negative.");dispatchWindowSeconds=seconds;dispatch();notifyListeners();}
+    public boolean waitingForDispatch(FoodOrder order){return pendingSince.containsKey(order);}
+    public int dispatchSecondsRemaining(FoodOrder order){Integer since=pendingSince.get(order);return since==null?0:Math.max(0,dispatchWindowSeconds-(tickCount-since));}
+    public List<String> recentEvents(){return List.copyOf(events);} public void addChangeListener(Runnable l){listeners.add(l);}
     public Optional<FoodOrder> order(int id){return Optional.ofNullable(byId.get(id));} public Optional<String> statusOf(int id){return order(id).map(o->o.getStatus().name());}
     public String validateDropoff(Location p,String restaurant){return validateDropoff(p,restaurant,false);}
     public String validateDropoff(Location p,String restaurant,boolean allowSharedDropoff){Restaurant selected=findRestaurant(restaurant);List<Location> riderSpots=dropoffs.contains(p)?List.of():riderLocations();String error=validator.validateDropoff(p,grid,restaurants.stream().map(Restaurant::location).toList(),riderSpots,activeDropoffs(),allowSharedDropoff);if(error!=null)return error;if(!router.route(grid,selected.location(),p).reachable())return "That cell cannot be reached from "+selected.name()+".";return null;}
     public Location nextValidDropoff(String name){Restaurant r=findRestaurant(name);for(int y=0;y<GridMap.ROWS;y++)for(int x=0;x<GridMap.COLS;x++){Location p=new Location(x,y);String error=validator.validateDropoff(p,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),activeDropoffs());if(error==null&&router.route(grid,r.location(),p).reachable())return p;}throw new IllegalStateException("No valid reachable drop-off cells remain.");}
     public FoodOrder placeOrder(String name,String item,Location dropoff,boolean urgent){return placeOrder("Customer",name,item,dropoff,urgent);}
     public FoodOrder placeOrder(String customer,String name,String item,Location dropoff,boolean urgent){return placeOrder(customer,name,item,dropoff,urgent,false);}
-    public FoodOrder placeOrder(String customer,String name,String item,Location dropoff,boolean urgent,boolean allowSharedDropoff){Restaurant restaurant=findRestaurant(name);String error=validator.validateDropoff(dropoff,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),activeDropoffs(),allowSharedDropoff);if(error!=null)throw new IllegalArgumentException(error);if(!router.route(grid,restaurant.location(),dropoff).reachable())throw new IllegalArgumentException("That cell cannot be reached from "+name+".");FoodOrder o=create(customer,restaurant,item,dropoff,urgent);pending.add(o);dispatch();notifyListeners();return o;}
+    public FoodOrder placeOrder(String customer,String name,String item,Location dropoff,boolean urgent,boolean allowSharedDropoff){Restaurant restaurant=findRestaurant(name);String error=validator.validateDropoff(dropoff,grid,restaurants.stream().map(Restaurant::location).toList(),riderLocations(),activeDropoffs(),allowSharedDropoff);if(error!=null)throw new IllegalArgumentException(error);if(!router.route(grid,restaurant.location(),dropoff).reachable())throw new IllegalArgumentException("That cell cannot be reached from "+name+".");FoodOrder o=create(customer,restaurant,item,dropoff,urgent);pending.add(o);pendingSince.put(o,tickCount);deadlines.put(o,estimateDeadline(o));log("Order #"+o.getId()+(urgent?" urgent":"")+" waiting for dispatch");dispatch();notifyListeners();return o;}
     private FoodOrder create(String customer,Restaurant r,String item,Location d,boolean urgent){int id=nextId++;FoodOrder o=new FoodOrder(id,customer,r,d,item,urgent,LocalDateTime.now());orders.add(o);byId.put(id,o);return o;}
+    private int estimateDeadline(FoodOrder order){int pickup=router.route(grid,riders.stream().map(RiderAgent::location).min(Comparator.comparingInt(p->router.route(grid,p,order.getRestaurant().location()).totalCost())).orElse(order.getRestaurant().location()),order.getRestaurant().location()).cells().size()-1;int delivery=Math.max(0,router.route(grid,order.getRestaurant().location(),order.getDeliveryLocation()).cells().size()-1);return tickCount+pickup+delivery+(order.isUrgent()?8:dispatchWindowSeconds+18);}
     private Restaurant findRestaurant(String name){return restaurants.stream().filter(r->r.name().equals(name)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown restaurant: "+name));}
     private List<Location> riderLocations(){return riders.stream().map(RiderAgent::location).toList();}
     private void dispatch(){
+        if(pending.isEmpty())return;
+        int oldest=pending.stream().mapToInt(o->pendingSince.getOrDefault(o,tickCount)).min().orElse(tickCount);
+        if(pending.stream().noneMatch(FoodOrder::isUrgent)&&tickCount-oldest<dispatchWindowSeconds)return;
         while(!pending.isEmpty()){
-            FoodOrder o=pending.peek();
-            RiderAgent chosen=chooseRider(o);
-            if(chosen==null){
-                if(!o.isUrgent()||!preempt(o))return;
+            oldest=pending.stream().mapToInt(o->pendingSince.getOrDefault(o,tickCount)).min().orElse(tickCount);
+            if(pending.stream().noneMatch(FoodOrder::isUrgent)&&tickCount-oldest<dispatchWindowSeconds)return;
+            FoodOrder first=pending.peek();
+            Assignment solo=bestAssignment(List.of(first));
+            List<FoodOrder> group=chooseBatch(first,solo);
+            Assignment assignment=group.size()==1?solo:bestAssignment(group);
+            if(assignment==null){
+                if(!first.isUrgent()||riders.stream().anyMatch(RiderAgent::hasCapacity)||!preempt(first))return;
                 continue;
             }
-            pending.remove();
-            assign(chosen,o);
+            group.forEach(o->{pending.remove(o);pendingSince.remove(o);});
+            assign(assignment.rider(),group);
         }
     }
-    /** Idle riders are preferred; busy riders only get a second order when no idle rider exists. Returning riders count as idle. */
-    private RiderAgent chooseRider(FoodOrder o){
-        RiderAgent best=null;int bestCost=Integer.MAX_VALUE;boolean idleFound=false;
-        for(RiderAgent r:riders)if(r.load.isEmpty()&&(r.phase==RiderAgent.Phase.IDLE||r.phase==RiderAgent.Phase.RETURNING)){
-            idleFound=true;
-            int cost=router.route(grid,r.location(),o.getRestaurant().location()).totalCost();
-            if(cost<bestCost||(cost==bestCost&&(best==null||r.rider().getName().compareTo(best.rider().getName())<0))){bestCost=cost;best=r;}
+    private List<FoodOrder> chooseBatch(FoodOrder first,Assignment solo){
+        if(solo==null||!solo.rider().hasCapacity())return List.of(first);
+        List<FoodOrder> candidates=pending.stream().filter(o->o!=first)
+                .sorted(Comparator.comparing((FoodOrder o)->!o.getRestaurant().name().equals(first.getRestaurant().name()))
+                        .thenComparing(OrderPriority.comparator())).toList();
+        Assignment sameRestaurant=null;FoodOrder sameOrder=null;Assignment other=null;FoodOrder otherOrder=null;
+        for(FoodOrder candidate:candidates){
+            Assignment pair=bestAssignment(List.of(first,candidate));
+            if(pair==null)continue;
+            Assignment candidateSolo=bestAssignment(List.of(candidate));
+            if(candidateSolo==null)continue;
+            int tolerance=first.getRestaurant().name().equals(candidate.getRestaurant().name())?8:0;
+            if(pair.addedCost()>solo.addedCost()+candidateSolo.addedCost()+tolerance)continue;
+            if(first.isUrgent()&&candidate.isUrgent()&&pair.plan().completionNodes().getOrDefault(first,Integer.MAX_VALUE)>pair.plan().completionNodes().getOrDefault(candidate,Integer.MAX_VALUE)+2)continue;
+            if(first.getRestaurant().name().equals(candidate.getRestaurant().name())){
+                if(sameRestaurant==null||pair.score()<sameRestaurant.score()){sameRestaurant=pair;sameOrder=candidate;}
+            }else if(other==null||pair.score()<other.score()){other=pair;otherOrder=candidate;}
         }
-        if(idleFound)return best;
-        int bestIncrease=Integer.MAX_VALUE;
-        for(RiderAgent r:riders){
-            if(!r.hasCapacity())continue;
-            List<FoodOrder> trial=new ArrayList<>(r.load);trial.add(o);trial.sort(OrderPriority.comparator());
-            int increase=planCost(r,trial)-planCost(r,r.load);
-            if(increase<bestIncrease||(increase==bestIncrease&&(best==null||r.rider().getName().compareTo(best.rider().getName())<0))){bestIncrease=increase;best=r;}
+        if(sameOrder!=null)return List.of(first,sameOrder);
+        if(otherOrder!=null)return List.of(first,otherOrder);
+        return List.of(first);
+    }
+    private Assignment bestAssignment(List<FoodOrder> additions){
+        Assignment best=null;
+        for(RiderAgent rider:riders){
+            if(additions.size()>RiderAgent.CAPACITY-rider.load.size())continue;
+            List<FoodOrder> trial=new ArrayList<>(rider.load);trial.addAll(additions);trial.sort(OrderPriority.comparator());
+            Plan before=routePlan(rider,rider.load),after=routePlan(rider,trial);
+            if(after==null||!preservesDeadlines(rider.load,before,after))continue;
+            int addedCost=after.cost()-before.cost();
+            double score=after.score()-before.score();
+            if(rider.load.isEmpty()&&rider.phase()==RiderAgent.Phase.RETURNING)score+=1.5;
+            if(best==null||score<best.score()||(score==best.score()&&addedCost<best.addedCost())
+                    ||(score==best.score()&&addedCost==best.addedCost()&&rider.rider().getName().compareTo(best.rider().rider().getName())<0))
+                best=new Assignment(rider,after,addedCost,score);
         }
         return best;
     }
-    private void assign(RiderAgent r,FoodOrder o){
-        r.load.add(o);
+    private boolean preservesDeadlines(List<FoodOrder> existing,Plan before,Plan after){
+        for(FoodOrder order:after.completionNodes().keySet()){
+            int arrival=tickCount+after.completionNodes().get(order);
+            Integer deadline=deadlines.get(order);
+            int oldArrival=tickCount+before.completionNodes().getOrDefault(order,Integer.MAX_VALUE/4);
+            if(existing.contains(order)&&order.isUrgent()&&deadline!=null&&oldArrival<=deadline&&arrival>deadline)return false;
+        }
+        for(FoodOrder order:existing){
+            int old=before.completionNodes().getOrDefault(order,0),updated=after.completionNodes().getOrDefault(order,0);
+            if(updated-old>(order.isUrgent()?2:8))return false;
+        }
+        return true;
+    }
+    private void assign(RiderAgent r,List<FoodOrder> batch){
+        boolean newlyAssigned=r.load.isEmpty();
+        for(FoodOrder order:batch){r.load.add(order);order.setRider(r.rider());order.setStatus(OrderStatus.CONFIRMED);}
         r.load.sort(OrderPriority.comparator());
-        o.setRider(r.rider());
-        o.setStatus(OrderStatus.CONFIRMED);
-        retarget(r);
-        log(r.rider().getName()+" confirmed order #"+o.getId());
+        retarget(r,newlyAssigned);
+        if(batch.size()>1)log(r.rider().getName()+" batched orders "+batch.stream().map(o->"#"+o.getId()).reduce((a,b)->a+", "+b).orElse(""));
+        else if(!newlyAssigned)log(r.rider().getName()+" accepted order #"+batch.get(0).getId()+"; route recalculated");
+        else log(r.rider().getName()+" assigned order #"+batch.get(0).getId());
     }
     /** Frees the newest un-picked non-urgent order when an urgent order has no free rider slot. */
     private boolean preempt(FoodOrder urgent){
@@ -94,6 +144,7 @@ public final class MapSimulation {
         bump.setRider(null);
         bump.setStatus(OrderStatus.PLACED);
         pending.add(bump);
+        pendingSince.put(bump,tickCount);
         retarget(rider);
         log(rider.rider().getName()+" released order #"+bump.getId()+" for urgent order #"+urgent.getId());
         return true;
@@ -113,18 +164,43 @@ public final class MapSimulation {
         }
         return stops;
     }
-    private int planCost(RiderAgent r,List<FoodOrder> load){
-        int total=0;Location from=r.location();
-        for(Stop s:plan(load)){total+=router.route(grid,from,s.at()).totalCost();from=s.at();}
-        return total;
+    private Plan routePlan(RiderAgent rider,List<FoodOrder> load){
+        List<Stop> stops=plan(load);if(stops.isEmpty())return new Plan(List.of(),0,Map.of(),0);
+        return searchPlans(rider.location(),stops,new HashSet<>(),new ArrayList<>(),new HashMap<>(),0,0,null);
     }
-    private void retarget(RiderAgent r){
-        List<Stop> stops=plan(r.load);
+    private Plan searchPlans(Location from,List<Stop> remaining,Set<String> picked,List<Stop> route,
+                             Map<FoodOrder,Integer> completions,int cost,int nodes,Plan best){
+        if(remaining.isEmpty()){
+            double score=cost;
+            for(Map.Entry<FoodOrder,Integer> entry:completions.entrySet()){
+                FoodOrder order=entry.getKey();int arrival=tickCount+entry.getValue(),late=Math.max(0,arrival-deadlines.getOrDefault(order,arrival));
+                score+=entry.getValue()*(order.isUrgent()?2.0:.55)+late*(order.isUrgent()?180:8);
+            }
+            Plan candidate=new Plan(List.copyOf(route),cost,Map.copyOf(completions),score);
+            return best==null||candidate.score()<best.score()?candidate:best;
+        }
+        for(int i=0;i<remaining.size();i++){
+            Stop stop=remaining.get(i);
+            if(!stop.pickup()&&!picked.contains(stop.order().getRestaurant().name())&&stop.order().getStatus()!=OrderStatus.OUT_FOR_DELIVERY)continue;
+            DijkstraRouter.Route leg=router.route(grid,from,stop.at());if(!leg.reachable())continue;
+            ArrayList<Stop> nextRemaining=new ArrayList<>(remaining);nextRemaining.remove(i);
+            Set<String> nextPicked=new HashSet<>(picked);if(stop.pickup())nextPicked.add(stop.order().getRestaurant().name());
+            ArrayList<Stop> nextRoute=new ArrayList<>(route);nextRoute.add(stop);
+            Map<FoodOrder,Integer> nextCompletions=new HashMap<>(completions);
+            int nextNodes=nodes+Math.max(0,leg.cells().size()-1);
+            if(!stop.pickup())nextCompletions.put(stop.order(),nextNodes);
+            best=searchPlans(stop.at(),nextRemaining,nextPicked,nextRoute,nextCompletions,cost+leg.totalCost(),nextNodes,best);
+        }
+        return best;
+    }
+    private void retarget(RiderAgent r){retarget(r,false);}
+    private void retarget(RiderAgent r,boolean newlyAssigned){
+        Plan current=routePlan(r,r.load);List<Stop> stops=current==null?List.of():current.stops();
         if(stops.isEmpty()){returnToHub(r);return;}
         Stop next=stops.get(0);
         r.target=next.at();
         r.targetPickup=next.pickup();
-        r.phase=next.pickup()?RiderAgent.Phase.TO_RESTAURANT:RiderAgent.Phase.TO_CUSTOMER;
+        r.phase=newlyAssigned?RiderAgent.Phase.ASSIGNED:(next.pickup()?RiderAgent.Phase.TO_RESTAURANT:RiderAgent.Phase.TO_CUSTOMER);
         r.path=router.route(grid,r.location(),next.at()).cells();
         r.pathIndex=r.path.size()>1?1:0;
         r.available=false;
@@ -158,6 +234,7 @@ public final class MapSimulation {
                 if(o.getStatus()!=OrderStatus.DELIVERED&&o.getDeliveryLocation().equals(r.target)){
                     o.setStatus(OrderStatus.DELIVERED);
                     r.load.remove(o);
+                    deadlines.remove(o);
                     log(r.rider().getName()+" delivered order #"+o.getId());
                 }
         }
@@ -166,10 +243,17 @@ public final class MapSimulation {
     /** Flattened remaining route for a rider, used by the map overlay. */
     public List<Location> remainingRoute(RiderAgent rider){
         ArrayList<Location> cells=new ArrayList<>();
-        Location from=rider.location();
-        for(Stop s:plan(rider.load)){
+        if(!rider.path.isEmpty())for(int i=Math.max(0,rider.pathIndex-1);i<rider.path.size();i++)cells.add(rider.path.get(i));
+        Plan route=routePlan(rider,rider.load);
+        List<Stop> future=new ArrayList<>(route==null?List.of():route.stops());
+        if(rider.target!=null){
+            for(int i=0;i<future.size();i++)if(future.get(i).at().equals(rider.target)&&future.get(i).pickup()==rider.targetPickup){future.remove(i);break;}
+        }
+        Location from=rider.target==null?rider.location():rider.target;
+        for(Stop s:future){
             List<Location> leg=router.route(grid,from,s.at()).cells();
-            for(int i=cells.isEmpty()?0:1;i<leg.size();i++)cells.add(leg.get(i));
+            for(int i=1;i<leg.size();i++)cells.add(leg.get(i));
+            if(cells.isEmpty()&&leg.size()==1)cells.add(leg.get(0));
             from=s.at();
         }
         return cells;
@@ -179,8 +263,8 @@ public final class MapSimulation {
         if(order.getStatus()==OrderStatus.DELIVERED||order.getStatus()==OrderStatus.CANCELLED)return 0;
         RiderAgent rider=riders.stream().filter(r->r.load.contains(order)).findFirst().orElse(null);
         if(rider==null)return router.route(grid,order.getRestaurant().location(),order.getDeliveryLocation()).totalCost();
-        int total=0;Location from=rider.location();
-        for(Stop s:plan(rider.load)){
+        int total=0;Plan route=routePlan(rider,rider.load);Location from=rider.location();
+        for(Stop s:route==null?List.<Stop>of():route.stops()){
             total+=router.route(grid,from,s.at()).totalCost();from=s.at();
             if(!s.pickup()&&s.order()==order)return total;
         }
@@ -191,8 +275,8 @@ public final class MapSimulation {
         if(order.getStatus()==OrderStatus.DELIVERED||order.getStatus()==OrderStatus.CANCELLED)return 0;
         RiderAgent rider=riders.stream().filter(r->r.load.contains(order)).findFirst().orElse(null);
         if(rider==null)return Math.max(0,router.route(grid,order.getRestaurant().location(),order.getDeliveryLocation()).cells().size()-1);
-        int total=0;Location from=rider.location();
-        for(Stop s:plan(rider.load)){
+        int total=0;Plan route=routePlan(rider,rider.load);Location from=rider.location();
+        for(Stop s:route==null?List.<Stop>of():route.stops()){
             total+=Math.max(0,router.route(grid,from,s.at()).cells().size()-1);from=s.at();
             if(!s.pickup()&&s.order()==order)return total;
         }
@@ -202,11 +286,13 @@ public final class MapSimulation {
         FoodOrder o=byId.get(id);
         if(o==null||o.getStatus()==OrderStatus.OUT_FOR_DELIVERY||o.getStatus()==OrderStatus.DELIVERED||o.getStatus()==OrderStatus.CANCELLED)return false;
         pending.remove(o);
+        pendingSince.remove(o);
         for(RiderAgent r:riders)if(r.load.remove(o)){
             if(r.load.isEmpty())returnToHub(r);else retarget(r);
         }
         o.setRider(null);
         o.setStatus(OrderStatus.CANCELLED);
+        deadlines.remove(o);
         log("Order #"+id+" cancelled");
         dispatch();
         notifyListeners();
@@ -216,6 +302,7 @@ public final class MapSimulation {
         tickCount++;
         List<RiderAgent> stable=riders.stream().sorted(Comparator.comparing(r->r.rider().getName())).toList();
         for(RiderAgent r:stable){
+            if(r.phase==RiderAgent.Phase.ASSIGNED)r.phase=r.targetPickup?RiderAgent.Phase.TO_RESTAURANT:RiderAgent.Phase.TO_CUSTOMER;
             if(r.phase==RiderAgent.Phase.IDLE)continue;
             if(r.target!=null&&r.location().equals(r.target))arrive(r);
             if(r.phase==RiderAgent.Phase.IDLE)continue;
@@ -229,7 +316,7 @@ public final class MapSimulation {
         dispatch();notifyListeners();
     }
     public void reset(){
-        tickCount=0;nextId=1001;orders.clear();byId.clear();pending.clear();events.clear();
+        tickCount=0;nextId=1001;orders.clear();byId.clear();pending.clear();pendingSince.clear();deadlines.clear();events.clear();
         for(int i=0;i<riders.size();i++){
             RiderAgent r=riders.get(i);
             r.rider().setLocation(DemoMapLayout.RIDERS.get(i));r.rider().setAvailable(true);
