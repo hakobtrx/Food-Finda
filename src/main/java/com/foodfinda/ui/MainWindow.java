@@ -306,7 +306,6 @@ public final class MainWindow {
             JPanel customer=orderDetailCell("Customer",order.getCustomerName(),"customer.png");
             boolean demoAddress="Demo address".equals(order.getDeliveryAddress());
             JPanel address=orderDetailCell(demoAddress?"Address":"Delivery address",demoAddress?homeAddress(order.getDeliveryLocation()):order.getDeliveryAddress(),"location.png");
-            if(!demoAddress){address.add(Box.createVerticalStrut(3));JLabel dropoff=label("Drop-off: "+homeAddress(order.getDeliveryLocation()),12,false,MUTED);dropoff.setAlignmentX(Component.LEFT_ALIGNMENT);address.add(dropoff);}
             String riderDetails=order.getStatus()==OrderStatus.CANCELLED?"No active delivery":rider+(order.getRider()==null?"":" | "+String.format(Locale.ROOT,"%.2f km left",remainingMeters/1000.0));
             JPanel riderCell=orderDetailCell("Rider",riderDetails,"rider.png");
             customer.setBorder(new EmptyBorder(15,17,15,14));address.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,1,0,1,new Color(225,228,234)),new EmptyBorder(15,17,15,17)));riderCell.setBorder(new EmptyBorder(15,17,15,14));details.add(customer);details.add(address);details.add(riderCell);

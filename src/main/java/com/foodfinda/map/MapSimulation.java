@@ -7,6 +7,7 @@ import java.util.*;
 
 public final class MapSimulation {
     public static final int DEFAULT_DISPATCH_WINDOW_SECONDS=10;
+    private static final double RIDER_SPEED_METERS_PER_SECOND=300.0;
     private final GridMap grid=new GridMap(); private final DijkstraRouter router=new DijkstraRouter(); private final PlacementValidator validator=new PlacementValidator();
     private final List<Restaurant> restaurants=new ArrayList<>(); private final List<RiderAgent> riders=new ArrayList<>(); private final List<FoodOrder> orders=new ArrayList<>();
     private final Map<Integer,FoodOrder> byId=new HashMap<>(); private final PriorityQueue<FoodOrder> pending=new PriorityQueue<>(OrderPriority.comparator());
@@ -212,6 +213,7 @@ public final class MapSimulation {
         Stop next=stops.get(0);
         r.target=next.at();
         r.targetPickup=next.pickup();
+        r.edgeProgress=0;
         r.phase=newlyAssigned?RiderAgent.Phase.ASSIGNED:(next.pickup()?RiderAgent.Phase.TO_RESTAURANT:RiderAgent.Phase.TO_CUSTOMER);
         r.path=router.route(grid,r.location(),next.at()).cells();
         r.pathIndex=r.path.size()>1?1:0;
@@ -228,6 +230,7 @@ public final class MapSimulation {
         if(r.location().equals(station)){idle(r);return;}
         r.target=station;
         r.targetPickup=false;
+        r.edgeProgress=0;
         r.phase=RiderAgent.Phase.RETURNING;
         r.path=router.route(grid,r.location(),station).cells();
         r.pathIndex=r.path.size()>1?1:0;
@@ -255,7 +258,7 @@ public final class MapSimulation {
     /** Flattened remaining route for a rider, used by the map overlay. */
     public List<Location> remainingRoute(RiderAgent rider){
         ArrayList<Location> cells=new ArrayList<>();
-        if(!rider.path.isEmpty())for(int i=Math.max(0,rider.pathIndex-1);i<rider.path.size();i++)cells.add(rider.path.get(i));
+        if(!rider.path.isEmpty())for(int i=Math.max(0,rider.pathIndex);i<rider.path.size();i++)cells.add(rider.path.get(i));
         Plan route=routePlan(rider,rider.load);
         List<Stop> future=new ArrayList<>(route==null?List.of():route.stops());
         if(rider.target!=null){
@@ -324,6 +327,53 @@ public final class MapSimulation {
         notifyListeners();
         return true;
     }
+    /** Advances dispatch time and simulation statuses by one second, without moving riders. */
+    public void stepClock(){
+        tickCount++;
+        for(RiderAgent r:riders)if(r.phase==RiderAgent.Phase.ASSIGNED)
+            r.phase=r.targetPickup?RiderAgent.Phase.TO_RESTAURANT:RiderAgent.Phase.TO_CUSTOMER;
+        dispatch();
+        notifyListeners();
+    }
+    /** Advances rider positions smoothly by elapsed real time, carrying movement across vertices. */
+    public void advanceRiderMovement(double elapsedSeconds){
+        if(elapsedSeconds<=0)return;
+        boolean reachedStop=false;
+        for(RiderAgent r:riders){
+            if(r.phase==RiderAgent.Phase.ASSIGNED)
+                r.phase=r.targetPickup?RiderAgent.Phase.TO_RESTAURANT:RiderAgent.Phase.TO_CUSTOMER;
+            double remainingSeconds=elapsedSeconds;
+            int transitions=0;
+            while(remainingSeconds>0&&transitions<GridMap.COLS*GridMap.ROWS){
+                if(r.phase==RiderAgent.Phase.IDLE)break;
+                if(r.target!=null&&r.location().equals(r.target)){
+                    arrive(r);reachedStop=true;transitions++;continue;
+                }
+                if(r.pathIndex>=r.path.size())break;
+                Location from=r.location(),next=r.path.get(r.pathIndex);
+                int distance=grid.edgeDistanceMeters(from,next);
+                double speed=RIDER_SPEED_METERS_PER_SECOND*grid.edgeSpeedFactor(from,next);
+                double availableDistance=distance*(1-r.edgeProgress);
+                double secondsToNext=availableDistance/speed;
+                if(remainingSeconds<secondsToNext){
+                    r.edgeProgress+=remainingSeconds*speed/distance;
+                    remainingSeconds=0;
+                }else{
+                    remainingSeconds-=secondsToNext;
+                    r.previousLocation=from;
+                    r.rider().setLocation(next);
+                    r.distanceTravelledMeters+=distance;
+                    r.pathIndex++;
+                    r.edgeProgress=0;
+                    r.moveStartedNanos=System.nanoTime();
+                    transitions++;
+                    if(next.equals(r.target)){arrive(r);reachedStop=true;}
+                }
+            }
+        }
+        if(reachedStop){dispatch();notifyListeners();}
+    }
+    /** Advances one rider node per tick for step-based simulation callers. */
     public void step(){
         tickCount++;
         List<RiderAgent> stable=riders.stream().sorted(Comparator.comparing(r->r.rider().getName())).toList();
@@ -338,6 +388,7 @@ public final class MapSimulation {
                 r.distanceTravelledMeters+=grid.edgeDistanceMeters(r.location(),next);
                 r.rider().setLocation(next);
                 r.moveStartedNanos=System.nanoTime();
+                r.edgeProgress=0;
                 if(r.location().equals(r.target))arrive(r);
             }
         }
@@ -349,7 +400,7 @@ public final class MapSimulation {
             RiderAgent r=riders.get(i);
             r.rider().setLocation(DemoMapLayout.RIDERS.get(i));r.rider().setAvailable(true);
             r.available=true;r.phase=RiderAgent.Phase.IDLE;r.load.clear();r.target=null;r.targetPickup=false;
-            r.path=List.of();r.pathIndex=0;r.previousLocation=r.location();r.moveStartedNanos=0;r.distanceTravelledMeters=0;
+            r.path=List.of();r.pathIndex=0;r.previousLocation=r.location();r.moveStartedNanos=0;r.edgeProgress=0;r.distanceTravelledMeters=0;
         }
         notifyListeners();
     }

@@ -91,6 +91,7 @@ public final class DeliveryMapPanel extends JPanel {
     private boolean running;
     private int edgeDistanceDisplayMode;
     private int tickDelay = 1000;
+    private long lastMovementFrameNanos;
 
     public DeliveryMapPanel(MapSimulation sim) {
         this(sim, null, null);
@@ -129,8 +130,14 @@ public final class DeliveryMapPanel extends JPanel {
         if (addressPickerMode) map.setPreferredSize(new Dimension(700, 420));
         add(map, BorderLayout.CENTER);
         if (!addressPickerMode) add(buildControls(), BorderLayout.SOUTH);
-        tickTimer = new javax.swing.Timer(tickDelay, e -> { simulation.step(); notifyState(); });
-        repaintTimer = new javax.swing.Timer(33, e -> map.repaint());
+        tickTimer = new javax.swing.Timer(tickDelay, e -> { simulation.stepClock(); notifyState(); });
+        repaintTimer = new javax.swing.Timer(16, e -> {
+            long now=System.nanoTime();
+            if(running&&lastMovementFrameNanos>0)
+                simulation.advanceRiderMovement((now-lastMovementFrameNanos)/1_000_000_000.0);
+            lastMovementFrameNanos=now;
+            map.repaint();
+        });
         if (!addressPickerMode) {
             repaintTimer.start();
             simulation.addChangeListener(this::refreshLive);
@@ -156,6 +163,7 @@ public final class DeliveryMapPanel extends JPanel {
     public void start() {
         if (!running) {
             running = true;
+            lastMovementFrameNanos=System.nanoTime();
             tickTimer.start();
             notifyState();
         }
@@ -925,18 +933,15 @@ public final class DeliveryMapPanel extends JPanel {
 
         private double[] riderPosition(RiderAgent rider) {
             double[] current = center(rider.location());
-            if (rider.moveStartedNanos() <= 0 || rider.previousLocation() == null) return current;
-            double progress = riderMovementProgress(rider);
-            double[] previous = center(rider.previousLocation());
-            return new double[]{previous[0] + (current[0] - previous[0]) * progress,
-                    previous[1] + (current[1] - previous[1]) * progress};
+            if (rider.edgeProgress()<=0||rider.pathIndex()>=rider.path().size()) return current;
+            double[] next = center(rider.path().get(rider.pathIndex()));
+            double progress = rider.edgeProgress();
+            return new double[]{current[0] + (next[0] - current[0]) * progress,
+                    current[1] + (next[1] - current[1]) * progress};
         }
 
         private double riderMovementProgress(RiderAgent rider) {
-            if (rider.moveStartedNanos() <= 0) return 1;
-            double progress = Math.min(1, (System.nanoTime() - rider.moveStartedNanos())
-                    / (tickDelay * .70 * 1_000_000.0));
-            return progress * progress * (3 - 2 * progress);
+            return rider.edgeProgress();
         }
 
         private void paintSelection(Graphics2D g) {

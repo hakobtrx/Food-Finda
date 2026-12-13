@@ -42,6 +42,11 @@ public final class GridMap {
         return coordinateDistanceMeters(from, to);
     }
 
+    /** Visual riding speed multiplier for the road segment. */
+    public double edgeSpeedFactor(Location from, Location to) {
+        return terrain(from) == Terrain.SLOW_ROAD || terrain(to) == Terrain.SLOW_ROAD ? 0.85 : 1.0;
+    }
+
     public static int coordinateDistanceMeters(Location from, Location to) {
         double[] a = mapCoordinate(from), b = mapCoordinate(to);
         return (int) Math.round(Math.hypot((b[0] - a[0]) * METERS_PER_MAP_UNIT,
@@ -61,14 +66,13 @@ public final class GridMap {
         return distance;
     }
 
-    /** Estimate travel time at 7.5 km/h, tripled on segments that touch a slow road. */
+    /** Estimate travel time at 7.5 km/h, with slow-road edges traveled 15% more slowly. */
     public double pathTravelMinutes(java.util.List<Location> path) {
         double minutes = 0;
         for (int i = 1; i < path.size(); i++) {
             Location from = path.get(i - 1), to = path.get(i);
             double distanceKm = edgeDistanceMeters(from, to) / 1000.0;
-            boolean slow = terrain(from) == Terrain.SLOW_ROAD || terrain(to) == Terrain.SLOW_ROAD;
-            minutes += distanceKm * 8.0 * (slow ? 3.0 : 1.0);
+            minutes += distanceKm * 8.0 / edgeSpeedFactor(from, to);
         }
         return minutes;
     }
