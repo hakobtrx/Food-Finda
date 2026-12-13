@@ -23,7 +23,8 @@ public class DeliveryService {
 
     public Optional<Rider> assignRider(FoodOrder order) {
         Optional<Rider> choice = riders.stream().filter(Rider::isAvailable)
-                .min(Comparator.comparingInt(r -> routePlanner.distance(r.getLocation(), order.getRestaurant().location())));
+                .min(Comparator.comparingInt(r -> routePlanner.distanceMeters(
+                        routePlanner.plan(r.getLocation(), order.getRestaurant().location()), r.getLocation())));
         choice.ifPresent(rider -> {
             rider.setAvailable(false);
             order.setRider(rider);

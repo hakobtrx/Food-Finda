@@ -301,13 +301,13 @@ public final class MainWindow {
             if(order.getStatus()==OrderStatus.CANCELLED){body.add(Box.createVerticalStrut(14));body.add(cancelledNotice());body.add(Box.createVerticalStrut(14));}
             else{body.add(Box.createVerticalStrut(22));body.add(new OrderProgress(order.getStatus()));body.add(Box.createVerticalStrut(12));}
             String rider=order.getRider()==null?"Not assigned":order.getRider().getName();
-            int remaining=mapSimulation.remainingNodes(order);
+            int remainingMeters=mapSimulation.remainingDistanceMeters(order);
             RoundedPanel details=new RoundedPanel(new Color(247,248,251),22,null,0);details.setLayout(new GridLayout(1,3,0,0));
             JPanel customer=orderDetailCell("Customer",order.getCustomerName(),"customer.png");
             boolean demoAddress="Demo address".equals(order.getDeliveryAddress());
             JPanel address=orderDetailCell(demoAddress?"Address":"Delivery address",demoAddress?homeAddress(order.getDeliveryLocation()):order.getDeliveryAddress(),"location.png");
             if(!demoAddress){address.add(Box.createVerticalStrut(3));JLabel dropoff=label("Drop-off: "+homeAddress(order.getDeliveryLocation()),12,false,MUTED);dropoff.setAlignmentX(Component.LEFT_ALIGNMENT);address.add(dropoff);}
-            String riderDetails=order.getStatus()==OrderStatus.CANCELLED?"No active delivery":rider+(order.getRider()==null?"":" | "+remaining+" cells remaining");
+            String riderDetails=order.getStatus()==OrderStatus.CANCELLED?"No active delivery":rider+(order.getRider()==null?"":" | "+String.format(Locale.ROOT,"%.2f km left",remainingMeters/1000.0));
             JPanel riderCell=orderDetailCell("Rider",riderDetails,"rider.png");
             customer.setBorder(new EmptyBorder(15,17,15,14));address.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,1,0,1,new Color(225,228,234)),new EmptyBorder(15,17,15,17)));riderCell.setBorder(new EmptyBorder(15,17,15,14));details.add(customer);details.add(address);details.add(riderCell);
             body.add(details);c.add(body,BorderLayout.CENTER);
@@ -492,8 +492,9 @@ public final class MainWindow {
         if(ri<0||hi<0)return homeAddress(pin);
         List<com.foodfinda.models.Restaurant> spots=mapSimulation.restaurants();
         Location origin=ri<spots.size()?spots.get(ri).location():DemoMapLayout.RESTAURANTS.get(ri);
-        int cost=new DijkstraRouter().route(mapSimulation.grid(),origin,pin).totalCost();
-        return homeAddress(pin)+" "+String.format(Locale.ROOT,"\u00B7 %.1f km \u00B7 %d min",cost*.25,cost*2);
+        DijkstraRouter.Route route=new DijkstraRouter().route(mapSimulation.grid(),origin,pin);
+        return homeAddress(pin)+" "+String.format(Locale.ROOT,"\u00B7 %.2f km \u00B7 %.0f min",
+                route.totalDistanceMeters()/1000.0,mapSimulation.grid().pathTravelMinutes(route.cells()));
     }
     private Icon paymentMethodIcon(String method,int width,int height){
         if(method.equals("Cash on delivery")){

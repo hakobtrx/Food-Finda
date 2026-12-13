@@ -17,6 +17,7 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.event.MouseAdapter;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.awt.font.GlyphVector;
@@ -34,6 +35,7 @@ import java.util.function.Consumer;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -43,6 +45,7 @@ import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
+import javax.swing.KeyStroke;
 import javax.swing.border.EmptyBorder;
 
 import com.foodfinda.map.DemoMapLayout;
@@ -86,6 +89,7 @@ public final class DeliveryMapPanel extends JPanel {
     private final javax.swing.Timer tickTimer, repaintTimer;
     private Location selection;
     private boolean running;
+    private int edgeDistanceDisplayMode;
     private int tickDelay = 1000;
 
     public DeliveryMapPanel(MapSimulation sim) {
@@ -97,6 +101,13 @@ public final class DeliveryMapPanel extends JPanel {
         this.addressPickerMode = addressSelectionHandler != null;
         this.addressSelectionHandler = addressSelectionHandler == null ? p -> { } : addressSelectionHandler;
         map = new MapView();
+        map.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0), "toggleEdgeKm");
+        map.getActionMap().put("toggleEdgeKm", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+                edgeDistanceDisplayMode = (edgeDistanceDisplayMode + 1) % 3;
+                map.repaint();
+            }
+        });
         setLayout(new BorderLayout(0, 0));
         setBackground(addressPickerMode ? MAP_BG : BG);
         restaurant = new JComboBox<>(sim.restaurantNames().toArray(String[]::new));
@@ -271,7 +282,8 @@ public final class DeliveryMapPanel extends JPanel {
             row.add(statusDot(phaseColor(r.phase())), BorderLayout.WEST);
             row.add(heading, BorderLayout.CENTER);
             String orderCount = r.load().size() + "/2 orders";
-            JLabel details = text("At " + r.location() + " | " + orderCount, 11, false, MUTED);
+            JLabel details = html("At " + r.location() + " | " + orderCount + "<br>"
+                    + String.format(Locale.ROOT, "%.2f km traveled", r.distanceTravelledMeters() / 1000.0), 220);
             details.setBorder(new EmptyBorder(4, 20, 0, 0));
             row.add(details, BorderLayout.SOUTH);
             riders.add(row);
@@ -285,7 +297,7 @@ public final class DeliveryMapPanel extends JPanel {
             orders.add(emptyState("No orders yet"));
         } else {
             for (FoodOrder o : simulation.orders()) {
-                int remain = simulation.remainingCost(o);
+                int remain = simulation.remainingDistanceMeters(o);
                 JPanel row = entry();
                 JPanel heading = new JPanel(new BorderLayout(6, 0));
                 heading.setOpaque(false);
@@ -315,7 +327,8 @@ public final class DeliveryMapPanel extends JPanel {
                 secondary.setOpaque(false);
                 secondary.setLayout(new BoxLayout(secondary, BoxLayout.Y_AXIS));
                 secondary.add(details);
-                JLabel dropoff=html("Drop-off " + esc(o.getDeliveryLocation().toString()) + " · " + metricText(remain), 210);
+                JLabel dropoff=html("Drop-off " + esc(o.getDeliveryLocation().toString()) + " · "
+                        + metricText(remain, simulation.remainingTravelMinutes(o)), 210);
                 dropoff.setBorder(new EmptyBorder(1,0,3,0));
                 secondary.add(dropoff);
                 content.add(secondary, BorderLayout.CENTER);
@@ -372,8 +385,8 @@ public final class DeliveryMapPanel extends JPanel {
     }
 
 
-    private static String metricText(int routeCost) {
-        return String.format(Locale.ROOT, "%.1f km / %d min", routeCost * 0.25, routeCost * 2);
+    private static String metricText(int distanceMeters, double travelMinutes) {
+        return String.format(Locale.ROOT, "%.2f km / %.0f min", distanceMeters / 1000.0, travelMinutes);
     }
 
     private static String dispatchCountdown(int seconds) {
@@ -715,6 +728,7 @@ public final class DeliveryMapPanel extends JPanel {
             g.fillRect(0, 0, getWidth(), getHeight());
             paintEdges(g);
             paintNodes(g);
+            if (edgeDistanceDisplayMode != 0) paintEdgeKmLabels(g);
             if (!addressPickerMode) paintRoutes(g);
             Set<Location> orderPins = new LinkedHashSet<>();
             for (FoodOrder order : simulation.orders()) {
@@ -785,6 +799,30 @@ public final class DeliveryMapPanel extends JPanel {
             }
         }
 
+        private void paintEdgeKmLabels(Graphics2D g) {
+            g.setFont(getFont().deriveFont(Font.BOLD, 7.5f));
+            for (int y = 0; y < GridMap.ROWS; y++) {
+                for (int x = 0; x < GridMap.COLS; x++) {
+                    Location a = new Location(x, y);
+                    if (!isVisibleRoad(a)) continue;
+                    if (x + 1 < GridMap.COLS) paintEdgeKmLabel(g, a, new Location(x + 1, y), true);
+                    if (y + 1 < GridMap.ROWS) paintEdgeKmLabel(g, a, new Location(x, y + 1), false);
+                }
+            }
+            g.setFont(getFont().deriveFont(Font.BOLD, 10f));
+        }
+
+        private void paintEdgeKmLabel(Graphics2D g, Location a, Location b, boolean horizontal) {
+            if (!isVisibleRoad(b)) return;
+            double[] p = center(a), q = center(b);
+            String distance = String.format(Locale.ROOT, "%.2f",
+                    simulation.grid().edgeDistanceMeters(a, b) / 1000.0);
+            if (edgeDistanceDisplayMode == 1) distance += " km";
+            int x = (int) ((p[0] + q[0]) / 2 + (horizontal ? 0 : 4));
+            int y = (int) ((p[1] + q[1]) / 2 + (horizontal ? -4 : 2));
+            drawHaloText(g, distance, x - g.getFontMetrics().stringWidth(distance) / 2, y);
+        }
+
         private boolean isVisibleRoad(Location p) {
             return simulation.grid().walkable(p) && !HIDDEN_NODES.contains(p);
         }
@@ -815,7 +853,8 @@ public final class DeliveryMapPanel extends JPanel {
                 g.draw(route);
                 if (cells.size() > 1) {
                     Location mid = cells.get(cells.size() / 2);
-                    paintPill(g, center(mid), metricText(pathCost(cells, 0)), 0);
+                    paintPill(g, center(mid), metricText(pathDistanceMeters(cells, 0),
+                            simulation.grid().pathTravelMinutes(cells)), 0);
                 }
             }
         }
@@ -856,7 +895,8 @@ public final class DeliveryMapPanel extends JPanel {
             g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
                     10, new float[]{5f, 4f}, 0));
             g.draw(preview);
-            String text = "Route preview: " + metricText(route.totalCost());
+            String text = "Route preview: " + metricText(route.totalDistanceMeters(),
+                    simulation.grid().pathTravelMinutes(route.cells()));
             g.setFont(getFont().deriveFont(Font.BOLD, 10f));
             int pillWidth = g.getFontMetrics().stringWidth(text) + 14;
             paintPill(g, new double[]{graphLeft + graphWidth - pillWidth / 2.0 - 12, graphTop + 20}, text, 0);
@@ -934,12 +974,9 @@ public final class DeliveryMapPanel extends JPanel {
         }
 
         private double[] center(Location p) {
-            double pitchX = graphWidth / GridMap.COLS, pitchY = graphHeight / GridMap.ROWS;
-            long hash = (p.x() * 73856093L) ^ (p.y() * 19349663L);
-            double jitterX = (((hash & 7) - 3.5) * pitchX * .085);
-            double jitterY = ((((hash >>> 3) & 7) - 3.5) * pitchY * .085);
-            return new double[]{graphLeft + (p.x() + .5) * pitchX + jitterX,
-                    graphTop + (p.y() + .5) * pitchY + jitterY};
+            double[] coordinate = GridMap.mapCoordinate(p);
+            double unit = graphHeight / GridMap.ROWS;
+            return new double[]{graphLeft + coordinate[0] * unit, graphTop + coordinate[1] * unit};
         }
 
         private double nodeRadius() { return Math.max(2.4, Math.min(4.2, cell * .28)); }
@@ -1017,10 +1054,8 @@ public final class DeliveryMapPanel extends JPanel {
             g.fill(outline);
         }
 
-        private int pathCost(List<Location> path, int startIndex) {
-            int cost = 0;
-            for (int i = Math.max(1, startIndex + 1); i < path.size(); i++) cost += simulation.grid().cost(path.get(i));
-            return cost;
+        private int pathDistanceMeters(List<Location> path, int startIndex) {
+            return simulation.grid().pathDistanceMeters(path, startIndex);
         }
 
         private void paintPill(Graphics2D g, double[] center, String text, int offset) {

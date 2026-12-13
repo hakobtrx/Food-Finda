@@ -20,6 +20,7 @@ public final class RiderAgent {
     int pathIndex;
     Location previousLocation;
     long moveStartedNanos;
+    long distanceTravelledMeters;
     boolean available = true;
     /** Fixed dispatch-hub bay this rider returns to after its last delivery. */
     Location station;
@@ -32,5 +33,6 @@ public final class RiderAgent {
     public boolean hasCapacity() { return load.size() < CAPACITY; }
     public List<Location> path() { return path; } public int pathIndex() { return pathIndex; } public boolean available() { return available; }
     public Location location() { return rider.getLocation(); } public Location previousLocation() { return previousLocation; } public long moveStartedNanos() { return moveStartedNanos; }
+    public long distanceTravelledMeters() { return distanceTravelledMeters; }
     public Location station() { return station; }
 }

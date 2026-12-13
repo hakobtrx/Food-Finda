@@ -5,6 +5,10 @@ import com.foodfinda.models.Location;
 public final class GridMap {
     public static final int COLS = 20;
     public static final int ROWS = 14;
+    /** One vertical map unit represents 250 metres; the drawn horizontal scale is 1.2 units. */
+    public static final double METERS_PER_MAP_UNIT = 250.0;
+    public static final double HORIZONTAL_MAP_SCALE = 1.2;
+    private static final double VERTEX_JITTER = 0.085;
     public enum Terrain { ROAD, SLOW_ROAD, BLOCKED }
     private final Terrain[][] cells = new Terrain[ROWS][COLS];
 
@@ -23,5 +27,49 @@ public final class GridMap {
     public Terrain terrain(Location p) { return inBounds(p) ? cells[p.y()][p.x()] : Terrain.BLOCKED; }
     public boolean inBounds(Location p) { return p != null && p.x() >= 0 && p.x() < COLS && p.y() >= 0 && p.y() < ROWS; }
     public boolean walkable(Location p) { return inBounds(p) && terrain(p) != Terrain.BLOCKED; }
-    public int cost(Location p) { return terrain(p) == Terrain.SLOW_ROAD ? 3 : 1; }
+    /** Stable map-space coordinate used both to draw vertices and measure road segments. */
+    public static double[] mapCoordinate(Location p) {
+        long hash = (p.x() * 73856093L) ^ (p.y() * 19349663L);
+        double jitterX = (((hash & 7) - 3.5) * HORIZONTAL_MAP_SCALE * VERTEX_JITTER);
+        double jitterY = ((((hash >>> 3) & 7) - 3.5) * VERTEX_JITTER);
+        return new double[]{(p.x() + 0.5) * HORIZONTAL_MAP_SCALE + jitterX,
+                p.y() + 0.5 + jitterY};
+    }
+
+    /** Euclidean length of a road segment in whole metres, based on its map coordinates. */
+    public int edgeDistanceMeters(Location from, Location to) {
+        if (!walkable(from) || !walkable(to)) throw new IllegalArgumentException("Road endpoints must be walkable.");
+        return coordinateDistanceMeters(from, to);
+    }
+
+    public static int coordinateDistanceMeters(Location from, Location to) {
+        double[] a = mapCoordinate(from), b = mapCoordinate(to);
+        return (int) Math.round(Math.hypot((b[0] - a[0]) * METERS_PER_MAP_UNIT,
+                (b[1] - a[1]) * METERS_PER_MAP_UNIT));
+    }
+
+    /** Sum the geometric distances between consecutive vertices in a path. */
+    public int pathDistanceMeters(java.util.List<Location> path) {
+        return pathDistanceMeters(path, 0);
+    }
+
+    public int pathDistanceMeters(java.util.List<Location> path, int startIndex) {
+        int distance = 0;
+        for (int i = Math.max(1, startIndex + 1); i < path.size(); i++) {
+            distance += edgeDistanceMeters(path.get(i - 1), path.get(i));
+        }
+        return distance;
+    }
+
+    /** Estimate travel time at 7.5 km/h, tripled on segments that touch a slow road. */
+    public double pathTravelMinutes(java.util.List<Location> path) {
+        double minutes = 0;
+        for (int i = 1; i < path.size(); i++) {
+            Location from = path.get(i - 1), to = path.get(i);
+            double distanceKm = edgeDistanceMeters(from, to) / 1000.0;
+            boolean slow = terrain(from) == Terrain.SLOW_ROAD || terrain(to) == Terrain.SLOW_ROAD;
+            minutes += distanceKm * 8.0 * (slow ? 3.0 : 1.0);
+        }
+        return minutes;
+    }
 }
