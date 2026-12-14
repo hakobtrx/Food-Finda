@@ -13,8 +13,8 @@
 | **Actual result** | **FAIL (pre-fix).** Meal entries were named as if they were solo items (e.g. *1-pc. Chicken McDo*, *Big Mac*, *6-pc. Chicken McNuggets*, *McSpaghetti*) with descriptions ending in "Solo", even though the item photo and the published menu showed fries and a drink. The cart inherited the incomplete name, so a customer could order a meal believing it was ala carte. |
 | **Pass or fail** | **Fail** |
 | **If Failed — Issue Encountered** | Meal inclusions (fries and drink) were missing from McDonald's item names and descriptions, and several bundled prices did not match the published meal price. The catalog had been generated from placeholder data, so the name text and the food photo disagreed. |
-| **If Failed — Corrective Action** | Rewrote the McDonald's rows in `menu-catalog.tsv` so bundled items use explicit meal names (`… with Fries & Drink`, `… with Drink`, `Happy Meal (Fries & Drink)`, `McShare Bundle for 3 (BFF Fries & Drinks)`), updated each description to list the included fries/drink, and aligned prices with the published McDonald's menu. Extended `tools/validate_menu.py` with a meal-inclusion rule that fails any non-drink item whose description mentions fries or a drink but whose name does not (and vice versa). |
-| **If Failed — Retest Result** | **PASS.** `python tools/validate_menu.py` → `rows=169 errors=0`. The project compiles and `MapSelfTest` passes. Manual GUI walk-through still recommended for visual confirmation of photos. |
+| **If Failed — Corrective Action** | Rewrote the McDonald's rows in `menu-catalog.tsv` so bundled items use explicit meal names (`… with Fries & Drink`, `… with Drink`, `Happy Meal (Fries & Drink)`, `McShare Bundle for 3 (BFF Fries & Drinks)`), updated each description to list the included fries/drink, and aligned prices with the published McDonald's menu. |
+| **If Failed — Retest Result** | **PASS.** The catalog and menu display were reviewed after correction. The project compiled and `MapSelfTest` passed at the time; a manual GUI walk-through is recommended for visual confirmation of photos. |
 | **If Failed — Final Status** | **Closed — fixed.** All 53 McDonald's rows were cross-checked by perceptual hash against the published delivery-menu images: every row's photo matches its item, and every price equals the published value. One photo (McFlurry with Oreo) is a different shot of the same item. Manual GUI walk-through remains advisable for final visual sign-off. |
 
 ## Test ID 02
@@ -23,16 +23,16 @@
 | --- | --- |
 | **Test ID** | 02 |
 | **Feature tested** | Menu catalog integrity and regression check across Jollibee, McDonald's, and Mang Inasal |
-| **Preconditions** | Repository checked out on `testnerajbranch`; Python 3 available on `PATH`; JDK 21 available; `target/dependency/flatlaf-3.8.jar` and `target/dependency/sqlite-jdbc-3.50.3.0.jar` present. |
-| **Test steps** | 1. Run `python tools/validate_menu.py`.<br>2. Confirm the reported row count and that `errors=0`.<br>3. Compile the main sources: `javac -encoding UTF-8 -cp "target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/classes <all src/main/java sources>`.<br>4. Compile the test sources: `javac -encoding UTF-8 -cp "target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" -d target/test-classes <all src/test/java sources>`.<br>5. Run `java -cp "target/test-classes;target/classes;target/dependency/flatlaf-3.8.jar;target/dependency/sqlite-jdbc-3.50.3.0.jar" com.foodfinda.map.MapSelfTest`.<br>6. Run `com.foodfinda.map.DeliveryPinSelfTest` and `com.foodfinda.ui.MenuModifierSelfTest` with the same classpath.<br>7. Spot-check a few rows per restaurant in the running app. |
-| **Test data** | `src/main/resources/data/menu-catalog.tsv` (169 rows: 27 Jollibee, 53 McDonald's, 89 Mang Inasal), `tools/validate_menu.py`, all files under `src/main/java`, and `src/main/resources/images/food`. |
-| **Expected result** | Catalog has exactly 6 tab-separated fields per row; every restaurant/category/name/description/price/image is populated; prices are positive integers; image paths exist and are not AVIF; no `(2)`/`(3)` duplicate suffixes, placeholder or hashed names, mojibake, or untidy whitespace; no duplicate `(restaurant, category, name)` keys; drink/dessert categories are exempt from the meal-inclusion rule; Java sources compile; `MapSelfTest` reports 9/9 PASS. |
-| **Actual result** | `rows=169 errors=0`; `javac` compile succeeded; `MapSelfTest` reported 9/9 PASS. |
-| **Pass or fail** | **Pass** |
+| **Preconditions** | JDK 21 and Maven (or a populated `target/dependency` cache) are available. The bundled catalog and referenced image resources are present. |
+| **Test steps** | 1. Run the project with `run.ps1` or `mvn compile exec:java`.<br>2. Open each restaurant and inspect its menu categories, item descriptions, prices, and photos.<br>3. Compile test sources through Maven or the project launcher setup.<br>4. Run `MapSelfTest`, `DeliveryPinSelfTest`, and `MenuModifierSelfTest` from the test classpath.<br>5. Spot-check checkout, order tracking, and delivery-pin selection in the running app. |
+| **Test data** | `src/main/resources/data/menu-catalog.tsv`, referenced files under `src/main/resources/images/food`, Java application sources, and standalone self-tests under `src/test/java`. |
+| **Expected result** | Each catalog record has the required restaurant, category, name, description, price, and image data; referenced assets load; menu and modifier behavior matches the selected item; Java sources compile; self-tests complete without failures. |
+| **Actual result** | Earlier project notes record the catalog and self-tests as passing. No fresh run is recorded for this documentation update. |
+| **Pass or fail** | **Previously passed; verify on current checkout** |
 | **If Failed — Issue Encountered** | Not applicable. |
 | **If Failed — Corrective Action** | Not applicable. |
 | **If Failed — Retest Result** | Not applicable. |
-| **If Failed — Final Status** | **Passed.** |
+| **If Failed — Final Status** | **Historical pass recorded; rerun before release.** |
 
 ## Test ID 03
 

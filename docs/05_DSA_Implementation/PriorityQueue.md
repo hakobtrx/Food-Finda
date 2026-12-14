@@ -1,3 +1,3 @@
 # PriorityQueue
 
-The current implementation does not use `PriorityQueue`. `OrderPriority` defines a comparator that sorts urgent orders first, then earlier placement time, then lower order ID. `DeliveryService.getOrders()` applies that comparator when returning orders. A priority queue would be useful if dispatch were changed to continuously remove the next highest-priority pending order.
+The Swing `MapSimulation` uses a `PriorityQueue<FoodOrder>` for pending dispatch. Its comparator places urgent orders first, then earlier placement times, then lower IDs. A separate `OrderPriority` sort is also used when planning a rider's load. The console `DeliveryService` uses the comparator to order its displayed order list, but does not dispatch from a queue.

@@ -1,3 +1,3 @@
 # HashMap
 
-The current implementation does not use a `HashMap`. Order lookup scans the in-memory order list by ID. A map from order ID to order could make repeated lookups faster as the simulated order count grows, at the cost of maintaining both ordered and keyed views if display ordering is also needed.
+The Swing `MapSimulation` uses a `HashMap<Integer, FoodOrder>` to retrieve orders by ID. Additional maps track pending timestamps, deadlines, and planned completion times. This gives direct keyed lookup for simulation updates, while the order list remains useful for ordered display and iteration. The separate console workflow continues to search its list for order IDs.

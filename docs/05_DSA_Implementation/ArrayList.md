@@ -1,3 +1,3 @@
 # ArrayList
 
-`DeliveryService` stores the riders and orders in `ArrayList` instances. The service adds new orders, scans riders to find an available candidate, and returns an immutable sorted view of orders. The in-memory lists are appropriate for this small simulator; their contents are lost when the process exits.
+The Swing `MapSimulation` stores restaurants, riders, orders, drop-off nodes, event listeners, and route-planning work in array-backed lists. `RiderAgent` stores its active load and route. The console `DeliveryService` also stores riders and orders in lists. These collections make iteration and ordered display straightforward; the live dashboard state is in memory and resets when the app exits.

@@ -1,3 +1,3 @@
 # Riders Module
 
-`Rider` stores a name, current grid location, and availability. Demo riders are created by `DemoData`. `DeliveryService` assigns the available rider with the smallest Manhattan distance to the order's restaurant. An assigned rider becomes unavailable until the delivery reaches `DELIVERED`.
+The console `Rider` stores a name, current location, and availability; `DeliveryService` assigns the available rider nearest the restaurant by Manhattan distance. In the Swing simulation, `RiderAgent` tracks a rider's location, route, active load, pickup/delivery phase, and return to a hub staging bay. Idle riders are preferred, each rider carries at most two orders, and an urgent order may preempt eligible unpicked non-urgent work when all riders are full.
