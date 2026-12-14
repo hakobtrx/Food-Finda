@@ -1,69 +1,107 @@
 # Food-Finda
 
-Food-Finda is a Java 21 food delivery simulator with a Swing/FlatLaf ordering dashboard and a console prototype. The dashboard includes an animated deterministic delivery map; the console workflow remains available for manual delivery advancement.
+Food-Finda is a Java desktop application that simulates a food delivery service. Its main interface is a Swing dashboard for browsing restaurant menus, preparing a cart, entering checkout details, and following delivery riders on a simulated map. A separate text-based console workflow is also included.
 
-## Requirements
+The application is for demonstration and coursework. It uses sample restaurant and menu data; it does not place real orders, charge payments, or connect to real maps or delivery services.
 
-- Java Development Kit (JDK) 21 or newer
-- PowerShell to use the included launcher
-- Maven 3.6 or newer if using Maven commands
+## What you need
 
-Check that Java is available with:
+- JDK 21 or newer
+- Windows PowerShell to use `run.ps1`
+- Maven 3.6 or newer if you want to use Maven commands
+
+Confirm Java is installed by running these commands in a terminal:
 
 ```powershell
 java -version
 javac -version
 ```
 
-## Run the simulator
+## Run the Swing dashboard
 
-From the repository root in PowerShell:
+Open PowerShell in the project folder and run:
 
 ```powershell
 .\run.ps1
 ```
 
-The launcher compiles the Java files into `target/classes` with `javac` and starts `com.foodfinda.Main` (the Swing dashboard). To compile and run with Maven instead:
+The script uses Maven when it is available. Otherwise, it uses `javac`, reuses or downloads the FlatLaf dependency, compiles the app to `target/classes`, copies resources, and starts the dashboard.
+
+You can also run the project with Maven:
 
 ```powershell
 mvn compile exec:java
 ```
 
-## Using the app
+The configured entry point is `com.foodfinda.Main`.
 
-The Swing dashboard supports restaurant search and category filtering, restaurant menus, a single-restaurant cart, editable checkout details, payment and urgency metadata, and in-memory order tracking. After checkout, use Orders → Track on map to watch the deterministic rider simulation; the separate Map page shows live riders, orders, A/B/C home nodes, active routes, and distance/ETA estimates, with manual placement and simulation controls. The address picker reuses the Map page graph and allows only Node A/B/C; selecting one saves its full node-and-street label and route estimate. The console prototype keeps its original Manhattan-routing workflow.
+## Dashboard overview
 
-The console prototype's interactive menu lets you:
+The dashboard includes these pages:
 
-1. Place an order by entering a customer name, choosing a restaurant, entering an item and delivery grid coordinates, and marking whether it is urgent.
-2. View orders, with urgent orders displayed first.
-3. Advance a selected order through its statuses until it is delivered.
-4. View riders and their availability and current locations.
-0. Exit.
+- **Home** — search for restaurants and view featured choices.
+- **Restaurants** — browse and filter the available restaurants.
+- **Menu** — search menu items, filter by category, and add items to the cart.
+- **Checkout** — enter customer details, choose a saved delivery pin, and review order and payment display details.
+- **Orders** — review order status and open map tracking.
+- **Map** — view riders, restaurants, delivery locations, and routes; control the simulation with its map controls.
+- **Settings** — edit profile details and manage the saved delivery address and pin.
 
-The console sample includes three restaurants and three riders. Its existing assignment and route behavior remains based on Manhattan distance and an unobstructed grid.
+The map is a simplified 20 by 14 grid. Its routes avoid blocked cells and account for slow-road costs. Riders move through the simulation as time advances or when the map is stepped manually. Delivery pins use the map's fixed home nodes A, B, and C.
 
-## Project structure
+## Console workflow
+
+The console workflow is separate from the dashboard. It supports placing an order, viewing orders, manually advancing delivery, and viewing riders. Its sample uses three restaurants and riders, Manhattan-distance routing, and an unobstructed grid.
+
+The configured launcher and Maven command start the Swing dashboard. To run the console workflow, use an IDE launch configuration for `FoodFindaApp` after adding a `main` method that calls `new FoodFindaApp().run()`.
+
+## Data and limitations
+
+- The dashboard menu is loaded from `src/main/resources/data/menu-catalog.tsv`.
+- Menu photos, restaurant images, icons, and fonts are bundled under `src/main/resources/`.
+- Cart and order data are held in memory and reset when the app exits.
+- The saved delivery address/pin and profile preferences are stored locally with Java Preferences.
+- Payment choices are display metadata only; no payment is processed.
+- The map and its distance and time estimates are illustrative, not real-world navigation.
+
+## Tests
+
+Standalone self-test programs are under `src/test/java`:
+
+- `com.foodfinda.map.MapSelfTest`
+- `com.foodfinda.map.DeliveryPinSelfTest`
+- `com.foodfinda.ui.MenuModifierSelfTest`
+
+They are plain Java programs with `main` methods rather than JUnit tests. Compile the project and test sources, then run each class from a Java classpath containing `target/classes`, `target/test-classes`, and the FlatLaf dependency. The test sources can also be run from an IDE such as VS Code or Eclipse.
+
+## Project layout
 
 ```text
 Food-Finda/
-├── pom.xml
-├── run.ps1
+├── .gitignore
+├── pom.xml                         # Maven project and dependencies
 ├── README.md
-└── src/main/java/com/foodfinda/
-    ├── Main.java
-    ├── app/FoodFindaApp.java
-    ├── algorithms/
-    │   ├── OrderPriority.java
-    │   └── RoutePlanner.java
-    ├── data/DemoData.java
-    ├── models/
-    └── services/DeliveryService.java
+├── run.ps1                         # Windows launcher for the Swing dashboard
+└── src/
+    ├── main/
+    │   ├── java/com/foodfinda/
+    │   │   ├── Main.java            # Swing dashboard entry point
+    │   │   ├── algorithms/          # Console order priority and route logic
+    │   │   ├── app/                 # Console workflow
+    │   │   ├── data/                # Console demo data
+    │   │   ├── map/                 # Grid, Dijkstra router, validation, simulation
+    │   │   ├── models/              # Orders, riders, restaurants, locations, statuses
+    │   │   ├── resources/           # Classpath resource helper
+    │   │   ├── services/            # Console delivery workflow
+    │   │   └── ui/                  # Swing pages, map panel, styles, dialogs
+    │   └── resources/
+    │       ├── data/menu-catalog.tsv
+    │       ├── fonts/               # Poppins fonts and license
+    │       ├── icons/               # Dashboard icons
+    │       └── images/              # Food, restaurant, and payment images
+    └── test/java/com/foodfinda/
+        ├── map/                     # Map and delivery-pin self-tests
+        └── ui/                      # Menu modifier self-test
 ```
 
-## Notes
-
-- Cart, customer checkout details, and map orders exist only in memory and reset when the app exits.
-- The grid is a simple simulation; routes do not account for streets or obstacles.
-- The app does not process payments or connect to a real delivery service.
-- The Swing map simulation is in-memory and does not connect to a real map or delivery service.
+`target/` contains generated build output and is recreated by the build. It is not part of the source tree shown above.
