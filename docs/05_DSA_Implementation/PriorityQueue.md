@@ -1,3 +1,5 @@
-# PriorityQueue
+# Priority Queue
 
-The Swing `MapSimulation` uses a `PriorityQueue<FoodOrder>` for pending dispatch. Its comparator places urgent orders first, then earlier placement times, then lower IDs. A separate `OrderPriority` sort is also used when planning a rider's load. The console `DeliveryService` uses the comparator to order its displayed order list, but does not dispatch from a queue.
+The dashboard's `MapSimulation` stores pending `FoodOrder` objects in a Java `PriorityQueue`. When dispatch is ready to assign work, it polls the queue to consider the order with the highest priority first.
+
+The queue uses `OrderPriority`: urgent orders come before standard orders, then earlier placement times come first, with order ID as a stable tie-breaker. The simulation also updates the queue when an order is assigned, cancelled, or preempted. The separate order list preserves all orders for display in the dashboard.
