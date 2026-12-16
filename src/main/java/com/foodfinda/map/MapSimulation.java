@@ -237,6 +237,11 @@ public final class MapSimulation {
         List<Stop> stops=plan(load);if(stops.isEmpty())return new Plan(List.of(),0,Map.of(),0);
         return searchPlans(rider.location(),stops,new HashSet<>(),new ArrayList<>(),new HashMap<>(),0,0,null);
     }
+    /**
+     * Recursively explores every reachable stop order that respects pickup-before-delivery.
+     * Each recursive call chooses one remaining stop, extends the partial route,
+     * and keeps the lowest-scoring complete plan found among its branches.
+     */
     private Plan searchPlans(Location from,List<Stop> remaining,Set<String> picked,List<Stop> route,
                              Map<FoodOrder,Integer> completions,int distanceMeters,int travelSeconds,Plan best){
         if(remaining.isEmpty()){

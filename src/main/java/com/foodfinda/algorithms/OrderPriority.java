@@ -3,7 +3,10 @@ package com.foodfinda.algorithms;
 import com.foodfinda.models.FoodOrder;
 import java.util.Comparator;
 
-/** Urgent orders come first; orders with the same urgency stay in arrival order. */
+/**
+ * Defines the application's order-sorting algorithm: urgent orders come first,
+ * followed by placement time and order ID as deterministic tie-breakers.
+ */
 public final class OrderPriority {
     private OrderPriority() { }
     public static Comparator<FoodOrder> comparator() {

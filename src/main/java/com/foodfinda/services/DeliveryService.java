@@ -1,6 +1,7 @@
 package com.foodfinda.services;
 
 import com.foodfinda.algorithms.OrderPriority;
+import com.foodfinda.algorithms.OrderMergeSort;
 import com.foodfinda.algorithms.RoutePlanner;
 import com.foodfinda.models.FoodOrder;
 import com.foodfinda.models.Location;
@@ -18,7 +19,7 @@ public class DeliveryService {
 
     public DeliveryService(List<Rider> riders) { this.riders = new ArrayList<>(riders); }
     public List<Rider> getRiders() { return List.copyOf(riders); }
-    public List<FoodOrder> getOrders() { return orders.stream().sorted(OrderPriority.comparator()).toList(); }
+    public List<FoodOrder> getOrders() { return OrderMergeSort.sort(orders); }
     public void addOrder(FoodOrder order) { orders.add(order); }
 
     public Optional<Rider> assignRider(FoodOrder order) {
